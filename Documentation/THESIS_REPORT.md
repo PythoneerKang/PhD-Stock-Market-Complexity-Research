@@ -1,0 +1,156 @@
+# Stock correlation networks: edge persistence and crash early warning
+
+## 1. Summary
+
+- **Edge persistence (retrospective).** Extended tree models predict same-day persistence better than logistic regression on every window pair tested.
+- **Crash early warning (forecasting).** Graph features show no consistent added value over VIX. All graph inputs for forecasting use past data only.
+- **Risk overlay.** No tree-model overlay beats buy-and-hold on return.
+- **Policy limit.** The data support prediction and simulation, not causal intervention: there are no holdings, leverage, margin-loan, order-book or funding data.
+
+## 2. Data and method
+
+- **Data:** daily CRSP S&P 500 stocks, Fama-French factors and VIX, 1984–2025 (10,583 market days). Before 1990, VIX is proxied by realized volatility.
+- **IQD** (integrated quasi-differentiation; Cheong, Kang and Yen, 2025) is a smoothed correlation using returns from `t-w+1` to `t+w-1`, centred on the calendar year. It is two-sided, so it is used only for retrospective work (E1–E5). Gaps in returns leave small jumps between segments.
+- **Trailing correlation** uses returns up to `t` only and is the forecasting input (P2, P3).
+- **Graphs:** the top fraction `q = 0.01` of pairs, windows 35, 70, 120 and 180 days. E1–E5 use Ollivier-Ricci post-surgery graphs, available for 12 years (2008, 2014–2023, 2025).
+
+**Code:** scripts `01`–`05` in `Code/` build the data (`02-0` IQD, `02-b` trailing correlation); E1–E5 are in `Code/exploratory_studies/`; P1–P3 are in `Code/policy_use_cases/`; `pipeline_common.py` holds shared functions. Data goes to `Data/`. This report is in `Documentation/`.
+
+## 3. Edge persistence (E1–E5)
+
+**Task:** for an edge in the source-window graph on day `t`, predict whether it is also an edge in the target-window graph on day `t`. Target-window features are excluded. Validation is leave-one-year-out with a 180-trading-day buffer.
+
+### 3.1 Anchor pair, 120→180 (E1, E2)
+
+| model | AP | Gini | Brier |
+|---|---:|---:|---:|
+| Prevalence null | 0.883 | 0.000 | 0.104 |
+| Logistic, 37 features | 0.979 | 0.782 | 0.075 |
+| Logistic, 68 features | 0.984 | 0.824 | 0.070 |
+| LightGBM, 68 features | 0.989 | 0.859 | 0.064 |
+| XGBoost, 68 features | 0.989 | 0.859 | 0.064 |
+
+- The LightGBM Gini gain over the 37-feature logistic model is +0.076 (95% CI 0.064 to 0.090).
+- Stress years (highest mean VIX) are harder than calm years: LightGBM Gini 0.81 vs 0.86.
+
+### 3.2 Forward and reverse pairs (E3, E4)
+
+| pair | prevalence | logistic Gini | LightGBM Gini | gain |
+|---|---:|---:|---:|---:|
+| 35→70 | 0.70 | 0.690 | 0.802 | +0.112 |
+| 35→120 | 0.60 | 0.835 | 0.901 | +0.066 |
+| 70→120 | 0.82 | 0.700 | 0.818 | +0.119 |
+| 70→180 | 0.75 | 0.847 | 0.919 | +0.072 |
+| 180→120 | 0.89 | 0.876 | 0.911 | +0.034 |
+| 120→70 | 0.82 | 0.816 | 0.864 | +0.048 |
+| 70→35 | 0.73 | 0.665 | 0.708 | +0.043 |
+
+- Gini intervals for the gains exclude zero. For Brier, the 70→180 interval includes zero.
+- Only non-target windows shorter than the target are used as cross windows.
+- The leading TreeSHAP family differs by pair (source topology or cross-window state), but the pairs have different cross windows available, so this is not evidence of different mechanisms.
+
+### 3.3 All pairs, 120→180 (E5, pilot)
+
+All valid pairs; positives are 0.89% of the population. Negatives are sampled and reweighted.
+
+| model | all pairs: AP | all pairs: Brier | near threshold: AP | near threshold: Brier |
+|---|---:|---:|---:|---:|
+| Logistic, baseline | 0.946 | 0.0016 | 0.757 | 0.128 |
+| LightGBM, extended | 0.964 | 0.0014 | 0.827 | 0.109 |
+
+Most non-edges are easy, so read the near-threshold columns (source IQD within 5% of the threshold; prevalence 0.297).
+
+## 4. Crash early warning (P1, P2)
+
+**Labels:** the market falls at least 10% below day `t`'s level within 20 days, or 15% within 60 days. Testing is expanding-window from 2000, with overlapping training labels purged.
+
+P1-a confirmed data coverage. Its pilot AUCs use centered IQD and are not early-warning evidence.
+
+### 4.1 Daily performance (P2-a, P2-b)
+
+| model | 20-day AUC | 20-day AP | 60-day AUC | 60-day AP |
+|---|---:|---:|---:|---:|
+| VIX only | 0.707 | 0.186 | 0.548 | 0.151 |
+| Market controls | 0.672 | 0.183 | 0.548 | 0.156 |
+| Graph only | 0.557 | 0.065 | 0.365 | 0.080 |
+| Graph + controls | 0.609 | 0.127 | 0.373 | 0.069 |
+| Boosted trees | 0.571 | 0.063 | 0.593 | 0.123 |
+| Multi-scale graph only | 0.458 | 0.050 | 0.469 | 0.077 |
+
+- These are pooled AUCs, which mix yearly models. Raw VIX scores 0.748 and 0.684 on the same dates.
+- Graph-only Brier scores are worse than a constant base-rate forecast. Other window and threshold choices do not change the picture.
+
+### 4.2 Added value over VIX (P2-d, P3-e)
+
+Difference in AUC against VIX only, with 95% bootstrap intervals. The bootstrap resamples whole test years with replacement (26 year blocks):
+
+| model | 20-day, pooled | 60-day, pooled |
+|---|---|---|
+| Graph only | -0.150 (-0.276, -0.010) | -0.183 (-0.495, 0.091) |
+| Graph + VIX | -0.061 (-0.161, 0.022) | -0.176 (-0.466, 0.080) |
+| Average correlation + VIX | +0.029 (-0.018, 0.079) | +0.029 (-0.038, 0.112) |
+
+- Graph models are below VIX at 20 days (graph only: interval below zero). At 60 days the point estimates are lower, but the intervals are wide and include zero.
+- **Within-year AUC** (mean of yearly AUCs) is kinder to graph models, but every 95% interval includes zero: graph only +0.032 (-0.096, 0.149) and +0.034 (-0.204, 0.268); average correlation + VIX +0.040 (-0.001, 0.078) and +0.084 (-0.002, 0.175).
+- **Multi-scale, 60-day:** graph models are +0.142 above VIX within year, but the interval includes zero (-0.027, 0.339). Both score about 0.50 (chance); VIX scores 0.363. This is not evidence of skill.
+- Whole-year blocks give wide 60-day intervals: only 13 test years have valid 60-day yearly AUCs. Many comparisons were made. P3-a models have no bootstrap, and only one P3-d model does.
+
+### 4.3 Effect of look-ahead (P2-c)
+
+| graph source, graph-only model | 20-day AUC | 60-day AUC |
+|---|---:|---:|
+| Centered IQD (uses future data) | 0.778 | 0.759 |
+| Trailing correlation | 0.555 | 0.364 |
+| Trailing average (past-only) | 0.408 | 0.481 |
+
+The high IQD scores do not survive the switch to past-only data. The trailing average gives the same picture: both past-only sources score near or below chance (0.50). These 6,420 test days differ from the other tables. All 12 P2-c checks passed for each label.
+
+### 4.4 Crash episodes (P2-e)
+
+A crash is detected only by an alert on a `label=1` day. A false alarm is an alert run with no such day, so alerts late in a fall count as false. `p` compares detection with 1,000 time-shifted alert series.
+
+| model | 20-day detected (of 25) | p | false-alarm runs | 60-day detected (of 15) | p | false-alarm runs |
+|---|---:|---:|---:|---:|---:|---:|
+| VIX only | 9 | 0.031 | 89% | 5 | 0.294 | 92% |
+| Average correlation only | 13 | 0.055 | 63% | 4 | 0.572 | 83% |
+| Average correlation + VIX | 10 | 0.009 | 83% | 4 | 0.318 | 89% |
+| Graph only | 13 | 0.129 | 89% | 4 | 0.803 | 92% |
+| Graph + VIX | 9 | 0.115 | 87% | 4 | 0.478 | 85% |
+| Boosted trees | 14 | 0.040 | 88% | 9 | 0.121 | 90% |
+
+- False alarms are very common for every model.
+- No detection result survives a Bonferroni correction for 18 tests. No 60-day model beats chance even before correction.
+
+## 5. Risk overlay (P3)
+
+The overlay moves to cash when the crash score is in the top 10% of the previous 756 days of out-of-sample scores. It trades with a 1-day delay and 10 bps cost.
+
+| strategy | 2000–2025 (P3-a): return / Sharpe / max drawdown | 1988–2025 (P3-d): return / Sharpe / max drawdown |
+|---|---|---|
+| Buy and hold | 8.4% / 0.41 / -54.6% | 11.4% / 0.53 / -54.6% |
+| VIX, 20-day | 7.2% / 0.42 / -49.1% | 9.4% / 0.52 / -43.2% |
+| LightGBM, 20-day | 4.2% / 0.22 / -56.2% | 5.4% / 0.23 / -65.5% |
+| Graph-only LightGBM, 20-day | — | 9.4% / 0.47 / -46.5% |
+| VIX, 60-day | 8.4% / 0.49 / -37.6% | 10.5% / 0.57 / -39.7% |
+| LightGBM, 60-day | 5.3% / 0.27 / -56.7% | 6.6% / 0.30 / -45.6% |
+| Graph-only LightGBM, 60-day | — | 8.5% / 0.41 / -47.4% |
+
+- No tree overlay in P3-a passes the time-shift placebo test (1,000 shifts).
+- The graph-only P3-d overlay does better than the full model, but has no placebo test, so it is not evidence of skill.
+- The factor features assume availability after one day; real publication is later. Model and threshold choices were made on the test years.
+
+## 6. Conclusions and future work
+
+Graph structure persists predictably, but in these tests it does not give a reliable crash warning. VIX remains the reference.
+
+- Test any new feature or threshold on data not used so far, such as another market.
+- Improve alert calibration and test partial risk-off positions.
+- Reduce the multi-scale feature set.
+- Complete E5 without negative sampling.
+- Causal policy work needs holdings, leverage and liquidity data.
+
+## To do
+
+- [x] **1. Fix the trailing average (`P2-c`).** Stocks that have stopped trading stay in the graph for up to 119 days. In `build_trailing_average_metrics`, use `active_idx = np.sort(rec["cols"][mask.any(axis=1)])`, rerun with `--rebuild-graph-metrics`, and add the results to Section 4.3.
+- [x] **2. Check the bootstrap with longer blocks (`P2-d`, `P3-e`).** Resample whole years and update Section 4.2, especially the 60-day results.
+- [x] **3. Confirm the trailing cubes are current.** Their file dates should be later than the last change to `02-b`; rebuild and rerun P2 and P3 if not.

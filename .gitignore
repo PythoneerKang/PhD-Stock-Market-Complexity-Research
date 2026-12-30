@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local research data and environments (not pushed to GitHub)
+Data/
+.venv/
+orc_env/
+pip_libs/
+.freebuff/
+*.tar.gz
