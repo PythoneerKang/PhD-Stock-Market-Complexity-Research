@@ -8,9 +8,14 @@ What it does:
      indicators from Data/R01-0_raw_data/macro_pit_daily.csv (built by 01-b).
   2. Benchmarks VIX-only and raw VIX directly against:
        - macro_only           (L2 logistic regression)
+       - macro_plus_graph     (macro features + multi-scale graph features)
        - vix_plus_macro       (L2 logistic regression)
        - vix_plus_macro_gbdt  (shallow regularized HistGradientBoosting)
-     on identical purged expanding-window folds (no graph features).
+     on identical purged expanding-window folds. The multi-scale graph features
+     are the 7 trailing-correlation scales and cross-scale features from P2-b
+     (cached daily CSVs in Data/policy_use_cases/P2-b_multiscale_early_warning).
+     macro_plus_graph is also compared directly with macro_only in the paired
+     bootstrap.
   3. Evaluates:
        - Pooled and within-year AUC with 1,000-rep whole-year block bootstrap
          confidence intervals against VIX-only (reusing P2-d / P3-e logic).
@@ -71,7 +76,19 @@ P3E = load_module(
 
 RAW_DIR = DATA_ROOT / "R01-0_raw_data"
 DEFAULT_MACRO_CSV = RAW_DIR / "macro_pit_daily.csv"
+DEFAULT_GRAPH_DIR = DATA_ROOT / "policy_use_cases" / "P2-b_multiscale_early_warning"
 OUT_DIR_DEFAULT = DATA_ROOT / "policy_use_cases" / "P2-f_macro_early_warning"
+# Same 7 scales as the P2-b default multi-scale model.
+MULTISCALE_SCALES = [
+    (120, 0.005),
+    (120, 0.01),
+    (120, 0.02),
+    (120, 0.05),
+    (35, 0.01),
+    (70, 0.01),
+    (180, 0.01),
+]
+CROSS_SCALE_METRICS = ["mean_iqd", "giant_frac", "degree_cv"]
 LABELS = dict(P2A.LABELS)
 LABEL_CHOICES = sorted(LABELS)
 
@@ -89,6 +106,43 @@ CORE_MACRO_FEATURES = [
     "t10y3m_chg_20d",
     "t10y2y",
 ]
+
+
+def format_q(q: float) -> str:
+    return f"{q:g}"
+
+
+def load_multiscale_features(
+    panel: pd.DataFrame,
+    graph_dir: Path,
+    scales: list[tuple[int, float]],
+) -> tuple[pd.DataFrame, list[str]]:
+    """Add P2-b multi-scale graph features to a daily panel."""
+    out = panel.copy()
+    graph_cols: list[str] = []
+    for window, q in scales:
+        tag = f"w{int(window)}_q{format_q(float(q))}"
+        path = graph_dir / f"daily_trailing_graph_metrics_{tag}.csv"
+        if not path.exists():
+            raise SystemExit(
+                f"Missing P2-b scale file: {path}. Run P2-b first."
+            )
+        g = pd.read_csv(path, parse_dates=["date"])
+        g = g[["date"] + list(P2A.GRAPH_FEATURES)].drop_duplicates("date")
+        rename = {c: f"{tag}__{c}" for c in P2A.GRAPH_FEATURES}
+        g = g.rename(columns=rename)
+        out = out.merge(g, on="date", how="left")
+        graph_cols.extend(rename[c] for c in P2A.GRAPH_FEATURES)
+    for metric in CROSS_SCALE_METRICS:
+        cols = [f"w{int(w)}_q{format_q(float(q))}__{metric}" for w, q in scales]
+        if len(cols) < 2:
+            continue
+        range_col = f"cross_scale__{metric}__range"
+        mean_col = f"cross_scale__{metric}__mean"
+        out[range_col] = out[cols].max(axis=1) - out[cols].min(axis=1)
+        out[mean_col] = out[cols].mean(axis=1)
+        graph_cols.extend([range_col, mean_col])
+    return out.sort_values("date").reset_index(drop=True), graph_cols
 
 
 def make_shallow_gbdt():
@@ -112,6 +166,7 @@ def run_macro_validation(
     macro_cols: list[str],
     min_train_years: int,
     threshold_quantile: float,
+    graph_cols: list[str] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, bool]:
     end_col = label_meta["end_col"]
     years = sorted(panel["year"].dropna().unique().astype(int).tolist())
@@ -122,6 +177,8 @@ def run_macro_validation(
         "vix_plus_macro": (["vix"] + macro_cols, "logistic"),
         "vix_plus_macro_gbdt": (["vix"] + macro_cols, "gbdt"),
     }
+    if graph_cols:
+        model_specs["macro_plus_graph"] = (macro_cols + graph_cols, "logistic")
 
     preds = []
     fold_rows = []
@@ -216,6 +273,11 @@ def main() -> None:
         default=str(DEFAULT_MACRO_CSV.relative_to(PROJECT_ROOT)),
     )
     parser.add_argument(
+        "--graph-dir",
+        default=str(DEFAULT_GRAPH_DIR.relative_to(PROJECT_ROOT)),
+        help="Folder with P2-b daily_trailing_graph_metrics CSVs (empty to skip).",
+    )
+    parser.add_argument(
         "--start-year",
         type=int,
         default=1984,
@@ -258,7 +320,18 @@ def main() -> None:
     panel_base = panel_base[panel_base["year"] >= int(args.start_year)].copy()
     panel_base = panel_base.sort_values("date").reset_index(drop=True)
 
+    graph_cols: list[str] = []
+    if args.graph_dir:
+        graph_dir = Path(args.graph_dir)
+        if not graph_dir.is_absolute():
+            graph_dir = PROJECT_ROOT / graph_dir
+        panel_base, graph_cols = load_multiscale_features(
+            panel_base, graph_dir, MULTISCALE_SCALES
+        )
+
     print(f"Loaded {len(macro_cols)} macro features: {macro_cols}")
+    if graph_cols:
+        print(f"Loaded {len(graph_cols)} multi-scale graph features from {args.graph_dir}")
     print(
         f"Aligned panel: {len(panel_base)} days "
         f"({panel_base['date'].min().date()} to {panel_base['date'].max().date()})"
@@ -275,6 +348,7 @@ def main() -> None:
             macro_cols=macro_cols,
             min_train_years=args.min_train_years,
             threshold_quantile=args.threshold_quantile,
+            graph_cols=graph_cols,
         )
 
         # 1. Daily summary metrics
@@ -319,14 +393,15 @@ def main() -> None:
         # 2. Paired whole-year block bootstrap vs vix_only
         boot_rows = []
         for m in [x for x in preds["model"].unique() if x != "vix_only"]:
+            ref = "macro_only" if m == "macro_plus_graph" else "vix_only"
             boot_rows.extend(
                 P2D.paired_auc_bootstrap(
-                    preds, "vix_only", m, args.bootstrap_reps, args.seed
+                    preds, ref, m, args.bootstrap_reps, args.seed
                 )
             )
             boot_rows.extend(
                 P3E.paired_within_year_bootstrap(
-                    preds, "vix_only", m, "P2-f", label_col, args.bootstrap_reps
+                    preds, ref, m, "P2-f", label_col, args.bootstrap_reps
                 )
             )
         boot_df = pd.DataFrame(boot_rows)
@@ -398,7 +473,7 @@ def main() -> None:
         print("\n--- Paired Bootstrap vs VIX-only (95% CI) ---")
         print(
             boot_df[
-                ["model", "metric", "estimate", "ci_low", "ci_high", "n_blocks"]
+                ["model", "comparison", "metric", "estimate", "ci_low", "ci_high", "n_blocks"]
             ].to_string(index=False)
         )
         print("\n--- Crash Episode Detection & False Alarms (P2-e) ---")

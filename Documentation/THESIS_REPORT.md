@@ -134,6 +134,7 @@ Tested on 6,538 out-of-sample days (2000–2025, 26 year blocks) using 9 daily W
 
 - **Within-year AUC:** `macro_only` beats `vix_only` by +0.092 (95% CI +0.007 to +0.189) at 20 days and +0.102 (95% CI +0.002 to +0.232) at 60 days. Pooled AUCs remain below raw VIX (0.748 and 0.684) due to multi-decade intercept drift.
 - **Episodes and false alarms:** `macro_only` detects 8/15 60-day episodes (`p = 0.008`, mean lead time 36.4 days), and `VIX + Macro (GBDT)` reduces false-alarm runs to 80% (20d) and 85% (60d), though false alarms remain high.
+- **Adding multi-scale graph features (`P2-f`, `macro_plus_graph`):** adding the 83 P2-b multi-scale graph features to `macro_only` does not help. At 20 days, pooled AUC drops from 0.668 to 0.465 (difference -0.203, 95% CI -0.376 to -0.040) and within-year AUC from 0.628 to 0.580 (difference -0.048, 95% CI -0.178 to +0.079). At 60 days, within-year AUC is 0.488 vs. 0.465 (difference +0.023, 95% CI -0.146 to +0.187), and detected episodes fall from 8/15 to 5/15 (`p = 0.761`). The 60-day overlay Sharpe falls from 0.448 to 0.310 (placebo `p = 0.606`).
 
 ## 5. Risk overlay (P3)
 
