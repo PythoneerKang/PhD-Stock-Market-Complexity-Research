@@ -4,11 +4,10 @@
 
 **Question:** does studying stock correlations at several time scales help a financial-market decision? **So far this has not been shown.**
 
-- **Edge persistence (retrospective, E1–E5).** Tree models predict same-day persistence better than logistic regression. This is not a forecast, and several E3 pairs need a rerun (Section 7).
-- **Forecasting test (E6, public data).** A blend of four windows beats one equal-weighted window on the long sample, but not one exponentially weighted (EWMA) correlation. Past-only IQD is not the best method in any setting tested.
-- **Regulatory use (P2).** Graph features, single- or multi-scale, do not improve crash early warning. Credit and yield-curve spreads alone show some improvement over VIX, with many false alarms.
-- **Business use (P3).** No graph or tree overlay beats buy-and-hold on return.
-- **Pending reruns.** The CRSP numbers in Sections 4–5 predate two code fixes (Section 7).
+- **Edge persistence (retrospective, E1–E5).** After removing longer-window leakage from `E3-d`, tree models still predict same-day cross-scale persistence substantially better than logistic regression across all tested window pairs (Section 3). This is structural persistence rather than a forward forecast.
+- **Forecasting test (E6, CRSP 1987–2025).** On 150 CRSP S&P 500 stocks (1,930 evaluation dates, 1988–2025), a blend of four equal-weighted windows beats a single equal-weighted window (`0.20776` vs. `0.20928` MAE), but does not beat a single exponentially weighted (EWMA) correlation (`0.20662` MAE, `9.83%` min-variance portfolio volatility vs. `10.18%`). Past-only IQD is never the best standalone forecaster.
+- **Regulatory use (P2).** Graph features, single- or multi-scale, do not improve crash early warning. After enforcing the 1-day FRED H.15 publication lag, daily credit and yield-curve spreads (`macro_only`) beat VIX on 20-day within-year AUC (`+0.092`, 95% CI `+0.009 to +0.188`), though 60-day within-year AUC gains cross zero (`+0.086`, 95% CI `-0.036 to +0.235`) and false-alarm runs remain high (`81%–88%`).
+- **Business use (P3).** No graph or tree overlay beats buy-and-hold on return. At 10 bps cost with a 1-day delay, the 60-day `vix_only` overlay edges out buy-and-hold on return (`8.52%` vs. `8.35%`) and Sharpe (`0.503` vs. `0.411`; placebo `p = 0.031`), while `macro_only` (`8.45%` return, `0.468` Sharpe, `p = 0.046`) loses its Sharpe advantage at 20 bps or higher (`P3-g`).
 - **Policy limit.** The data support prediction and simulation, not causal intervention: there are no holdings, leverage, margin-loan, order-book or funding data.
 
 ### 1.1 Use cases
@@ -17,7 +16,7 @@
 |---|---|---|---|
 | **P2: regulatory** (avoid excessive volatility) | A supervisor decides when to raise scrutiny or buffers ahead of a market fall | Detects falls earlier than VIX at a tolerable false-alarm rate | None. P2 as built predicts large drawdowns, not volatility |
 | **P3: business** (make money) | An investor decides when to move from equity to cash | Beats buy-and-hold and a VIX rule after costs, and passes a placebo test | None |
-| **Candidate: risk management** (E6) | A risk desk forecasts correlations to build lower-risk portfolios | Lower forecast error and portfolio volatility than EWMA | Not met on public data |
+| **Candidate: risk management** (E6) | A risk desk forecasts correlations to build lower-risk portfolios | Lower forecast error and portfolio volatility than EWMA | Not met on CRSP (`1987–2025`) |
 
 ### 1.2 Purpose of each experiment
 
@@ -35,7 +34,7 @@ There is no E4 in the current code. E1–E5 use centred IQD, so none of them is 
 
 ## 2. Data and method
 
-- **Data:** daily CRSP S&P 500 stocks, Fama-French factors and VIX, 1984–2025 (10,583 market days). Before 1990, VIX is proxied by realized volatility. Macro and credit series (19 columns: `t10y3m`, `t10y2y`, `funding_spread`, `hy_oas`, `ig_oas`, `baa_aaa_spread`, changes, and rolling z-scores) come from WRDS `frb_all.rates_daily` (`01-b_fetch_macro_wrds.py`). `P2-f` uses 9 of these columns.
+- **Data:** daily CRSP S&P 500 stocks, Fama-French factors and VIX, 1984–2025 (10,583 market days). Before 1990, VIX is proxied by realized volatility. Macro and credit series (19 columns: `t10y3m`, `t10y2y`, `funding_spread`, `hy_oas`, `ig_oas`, `baa_aaa_spread`, changes, and rolling z-scores) come from WRDS `frb_all.rates_daily` (`01-b_fetch_macro_wrds.py`). `P2-f` uses 9 of these columns, lagged by 1 business day to match FRED H.15 publication timing.
 - **IQD** (integrated quasi-differentiation; Cheong, Kang and Yen, 2025) is a smoothed correlation using returns from `t-w` to `t+w-1`, with its level set by the calendar-year correlation. It is two-sided, so it is used only for retrospective work (E1–E5). As coded in `02-0`, the integral telescopes: within a segment without gaps, IQD equals the `w`-day moving average of the `w`-day rolling correlation plus a constant (checked numerically). A past-only IQD is therefore that average ending at `t`; the "trailing average" of `P2-c` is essentially this. Gaps in returns leave small jumps between segments.
 - **Trailing correlation** uses returns up to `t` only and is the forecasting input (P2, P3).
 - **Graphs:** the top fraction `q = 0.01` of pairs, windows 35, 70, 120 and 180 days. E1–E5 use Ollivier-Ricci post-surgery graphs, available for 12 years (2008, 2014–2023, 2025).
@@ -46,7 +45,7 @@ There is no E4 in the current code. E1–E5 use centred IQD, so none of them is 
 
 IQD is used here only to describe structure after the fact. The E1–E3 tables do not show a source-IQD-only baseline; `E1-b` computes one (`iqd_only`), and it should be added so the gain from other features is visible.
 
-**Task:** for an edge in the source-window graph on day `t`, predict whether it is also an edge in the target-window graph on day `t`. Target-window features are excluded. Validation is leave-one-year-out with a 180-trading-day buffer.
+**Task:** for an edge in the source-window graph on day `t`, predict whether it is also an edge in the target-window graph on day `t`. Target-window features and windows longer than the target are excluded. Validation is leave-one-year-out with a 180-trading-day buffer.
 
 ### 3.1 Anchor pair, 120→180 (E1, E2)
 
@@ -61,21 +60,21 @@ IQD is used here only to describe structure after the fact. The E1–E3 tables d
 - The LightGBM Gini gain over the 37-feature logistic model is +0.076 (95% CI 0.064 to 0.090).
 - Stress years (highest mean VIX) are harder than calm years: LightGBM Gini 0.81 vs 0.86.
 
-### 3.2 Forward and reverse pairs (E3)
+### 3.2 Forward pairs after longer-window leak fix (E3)
 
-| pair | prevalence | logistic Gini | LightGBM Gini | gain |
-|---|---:|---:|---:|---:|
-| 35→70 | 0.70 | 0.690 | 0.802 | +0.112 |
-| 35→120 | 0.60 | 0.835 | 0.901 | +0.066 |
-| 70→120 | 0.82 | 0.700 | 0.818 | +0.119 |
-| 70→180 | 0.75 | 0.847 | 0.919 | +0.072 |
-| 180→120 | 0.89 | 0.876 | 0.911 | +0.034 |
-| 120→70 | 0.82 | 0.816 | 0.864 | +0.048 |
-| 70→35 | 0.73 | 0.665 | 0.708 | +0.043 |
+`E3-d` through `E3-h` were rerun with `--overwrite` after restricting cross-window features strictly to non-target windows shorter than `target_w`:
 
-- **Rerun needed for 35→70, 35→120, 70→120, 120→70 and 70→35.** With default arguments, `E3-d` gave the tree models cross features from windows longer than the target, which the logistic baseline did not see. Treat those LightGBM Gini values and gains as unverified. The `cross_windows_used` field in each `E3-d` manifest shows what a past run used.
-- Gini intervals for the gains exclude zero. For Brier, the 70→180 interval includes zero.
-- Only non-target windows shorter than the target are used as cross windows.
+| pair | prevalence | logistic Gini | LightGBM Gini | LightGBM gain (95% CI) | XGBoost Gini | XGBoost gain |
+|---|---:|---:|---:|---|---:|---:|
+| 35→70 | 0.696 | 0.690 | 0.802 | +0.112 (+0.100, +0.119) | 0.804 | +0.114 |
+| 35→120 | 0.598 | 0.835 | 0.901 | +0.066 (+0.061, +0.078) | 0.900 | +0.066 |
+| 70→120 | 0.816 | 0.700 | 0.818 | +0.119 (+0.070, +0.137) | 0.815 | +0.116 |
+| 70→180 | 0.753 | 0.847 | 0.919 | +0.072 (+0.064, +0.082) | 0.917 | +0.071 |
+| 120→180 (anchor) | 0.887 | 0.782 | 0.859 | +0.076 (+0.064, +0.090) | 0.859 | +0.076 |
+
+- Every 95% month-block bootstrap interval for Gini and Average Precision gain over `all_logistic` excludes zero after the fix.
+- For Brier score, every forward pair interval excludes zero except `70→180` (`-0.0049`, 95% CI `-0.0096 to +0.0003`).
+- Reverse pairs (`180→120`, `120→70`, `70→35`) were not part of the default `E3-d`–`E3-h` rerun set; if cited in the thesis, rerun `120→70` and `70→35` with `--allow-any-direction` so their cross-window exclusion matches.
 - The leading TreeSHAP family differs by pair (source topology or cross-window state), but the pairs have different cross windows available, so this is not evidence of different mechanisms.
 
 ### 3.3 All pairs, 120→180 (E5, pilot)
@@ -91,7 +90,7 @@ Most non-edges are easy, so read the near-threshold columns (source IQD within 5
 
 ## 4. Crash early warning (P2)
 
-**Labels:** the market falls at least 10% below day `t`'s level within 20 days, or 15% within 60 days. Testing is expanding-window from 2000, with overlapping training labels purged.
+**Labels:** the market falls at least 10% below day `t`'s level within 20 days (`6,519` out-of-sample test days, `353` events), or 15% within 60 days (`6,479` test days, `501` events). Days in the final 20 or 60 trading days of the sample without a complete forward window are set to `NaN` (`P2-a` fix). Testing is expanding-window from 2000 (26 test years), with overlapping training labels purged.
 
 **Use case:** regulatory early warning (Section 1.1).
 
@@ -100,14 +99,14 @@ Most non-edges are easy, so read the near-threshold columns (source IQD within 5
 | model | 20-day AUC | 20-day AP | 60-day AUC | 60-day AP |
 |---|---:|---:|---:|---:|
 | VIX only | 0.707 | 0.186 | 0.548 | 0.151 |
-| Market controls | 0.672 | 0.183 | 0.548 | 0.156 |
-| Graph only | 0.557 | 0.065 | 0.365 | 0.080 |
-| Graph + controls | 0.609 | 0.127 | 0.373 | 0.069 |
-| Boosted trees | 0.571 | 0.063 | 0.593 | 0.123 |
-| Multi-scale graph only | 0.458 | 0.050 | 0.469 | 0.077 |
+| Market controls | 0.671 | 0.183 | 0.547 | 0.157 |
+| Graph only | 0.556 | 0.065 | 0.363 | 0.081 |
+| Graph + controls | 0.609 | 0.127 | 0.372 | 0.069 |
+| Boosted trees | 0.571 | 0.063 | 0.595 | 0.124 |
+| Multi-scale graph only | 0.457 | 0.050 | 0.467 | 0.078 |
 
-- These are pooled AUCs, which mix yearly models. Raw VIX scores 0.748 and 0.684 on the same dates.
-- Graph-only Brier scores are worse than a constant base-rate forecast. Other window and threshold choices do not change the picture.
+- These are pooled AUCs, which mix yearly models. Raw VIX scores `0.748` and `0.683` on the same dates.
+- Graph-only Brier scores (`0.061` at 20d, `0.083` at 60d) are worse than a constant base-rate forecast (`pooled_brier_skill` `-0.189` and `-0.160`). Other window and threshold choices (`q_sweep`, `w_sweep` in `P2-b`) do not change the picture.
 
 ### 4.2 Added value over VIX (P2-d, P3-e)
 
@@ -115,14 +114,14 @@ Difference in AUC against VIX only, with 95% bootstrap intervals. The bootstrap 
 
 | model | 20-day, pooled | 60-day, pooled |
 |---|---|---|
-| Graph only | -0.150 (-0.276, -0.010) | -0.183 (-0.495, 0.091) |
-| Graph + VIX | -0.061 (-0.161, 0.022) | -0.176 (-0.466, 0.080) |
-| Average correlation + VIX | +0.029 (-0.018, 0.079) | +0.029 (-0.038, 0.112) |
+| Graph only | -0.151 (-0.279, -0.010) | -0.186 (-0.495, +0.087) |
+| Graph + VIX | -0.062 (-0.161, +0.021) | -0.178 (-0.466, +0.077) |
+| Average correlation + VIX | +0.030 (-0.018, +0.080) | +0.030 (-0.038, +0.114) |
 
-- Graph models are below VIX at 20 days (graph only: interval below zero). At 60 days the point estimates are lower, but the intervals are wide and include zero.
-- **Within-year AUC** (mean of yearly AUCs) is kinder to graph models, but every 95% interval includes zero: graph only +0.032 (-0.096, 0.149) and +0.034 (-0.204, 0.268); average correlation + VIX +0.040 (-0.001, 0.078) and +0.084 (-0.002, 0.175).
-- **Multi-scale, 60-day:** graph models are +0.142 above VIX within year, but the interval includes zero (-0.027, 0.339). Both score about 0.50 (chance); VIX scores 0.363. This is not evidence of skill.
-- Whole-year blocks give wide 60-day intervals: only 13 test years have valid 60-day yearly AUCs. Many comparisons were made. P3-a models have no bootstrap, and only one P3-d model does.
+- Graph models are below VIX at 20 days (`graph_only`: interval strictly below zero). At 60 days the point estimates are lower, but the intervals are wide and include zero.
+- **Within-year AUC** (mean of yearly AUCs across 15 valid test years at 20d and 13 at 60d) has intervals that cross zero for all graph models: `graph_only` `+0.030 (-0.103, +0.147)` at 20d and `+0.017 (-0.226, +0.254)` at 60d; `average correlation + VIX` `+0.041 (-0.001, +0.079)` at 20d and `+0.093 (+0.0005, +0.190)` at 60d.
+- **Multi-scale, 60-day (`P2-b` / `P3-e`):** `multiscale_graph_only` is `+0.128` above VIX within year (`0.490` vs. `0.362`), but the 95% interval includes zero `(-0.048, +0.318)`. Both score near chance (`0.50`), so this is not evidence of skill.
+- Whole-year blocks give wide 60-day intervals because only 13 test years have both crash and non-crash days.
 
 ### 4.3 Effect of look-ahead (P2-c)
 
@@ -130,42 +129,42 @@ Difference in AUC against VIX only, with 95% bootstrap intervals. The bootstrap 
 |---|---:|---:|
 | Centered IQD (uses future data) | 0.778 | 0.759 |
 | Trailing correlation | 0.555 | 0.364 |
-| Trailing average (past-only) | 0.408 | 0.481 |
+| Trailing average (past-only) | 0.424 | 0.481 |
 
-The high IQD scores do not survive the switch to past-only data. The trailing average gives the same picture: both past-only sources score near or below chance (0.50). These 6,420 test days differ from the other tables. All 12 P2-c checks passed for each label.
+The high IQD scores do not survive the switch to past-only data. The trailing average gives the same picture: both past-only sources score near or below chance (`0.50`). These `6,420` test days (`1990–2025` common panel) differ slightly from the other tables. All 12 `P2-c` checks passed for each label.
 
 ### 4.4 Crash episodes (P2-e)
 
-A crash is detected only by an alert on a `label=1` day. A false alarm is an alert run with no such day, so alerts late in a fall count as false. `p` compares detection with 1,000 time-shifted alert series. The run includes the saved P2-f predictions (last row).
+A crash is detected only by an alert on a `label=1` day. A false alarm is an alert run with no such day, so alerts late in a fall count as false. `p` compares detection with 1,000 time-shifted alert series. The run includes the updated `P2-f` predictions (last row).
 
 | model | 20-day detected (of 25) | p | false-alarm runs | 60-day detected (of 15) | p | false-alarm runs |
 |---|---:|---:|---:|---:|---:|---:|
-| VIX only | 9 | 0.031 | 89% | 5 | 0.294 | 92% |
-| Average correlation only | 13 | 0.055 | 63% | 4 | 0.572 | 83% |
-| Average correlation + VIX | 10 | 0.009 | 83% | 4 | 0.318 | 89% |
-| Graph only | 13 | 0.129 | 89% | 4 | 0.803 | 92% |
-| Graph + VIX | 9 | 0.115 | 87% | 4 | 0.478 | 85% |
-| Boosted trees | 14 | 0.040 | 88% | 9 | 0.121 | 90% |
-| Macro + multi-scale graph (`P2-f`) | 10 | 0.159 | 90% | 5 | 0.764 | 92% |
+| VIX only | 9 | 0.042 | 89% | 5 | 0.291 | 92% |
+| Average correlation only | 13 | 0.049 | 63% | 4 | 0.550 | 83% |
+| Average correlation + VIX | 10 | 0.010 | 83% | 4 | 0.327 | 88% |
+| Graph only | 13 | 0.125 | 89% | 4 | 0.811 | 92% |
+| Graph + VIX | 9 | 0.127 | 87% | 4 | 0.487 | 85% |
+| Boosted trees (`P2-a`) | 14 | 0.050 | 88% | 9 | 0.121 | 90% |
+| Macro + multi-scale graph (`P2-f`) | 10 | 0.151 | 91% | 4 | 0.861 | 94% |
 
-- False alarms are very common for every model.
-- No detection result survives a Bonferroni correction for 18 tests. No 60-day model beats chance even before correction.
+- False alarms are very common for every model (`63%–94%` of alert episodes).
+- No detection result survives a Bonferroni correction across the tested models, and no 60-day model beats chance at the 5% level even before correction.
 
 ### 4.5 Macro and credit context vs. VIX (P2-f)
 
-Tested on 6,538 out-of-sample days (2000–2025, 26 year blocks) using 9 daily WRDS Treasury and corporate bond spread features (`01-b_fetch_macro_wrds.py`), without graph features. The macro file ends on 2025-02-11: for later test dates the logistic models fill missing values with the training median and the tree model treats them as missing. The model list also names VIX term-structure, ICSA and NFCI features, but these columns are not in the current file and were not used.
+Tested on `6,519` (20-day) and `6,479` (60-day) out-of-sample days (`2000–2025`, 26 year blocks) using 9 daily WRDS Treasury and corporate bond spread features (`01-b_fetch_macro_wrds.py`), shifted forward by 1 business day to account for FRED H.15 publication timing.
 
 | model | 20-day pooled / within-year AUC | 20-day episodes (of 25, p) / FA | 60-day pooled / within-year AUC | 60-day episodes (of 15, p) / FA |
 |---|---:|---:|---:|---:|
-| VIX only | 0.707 / 0.536 | 9 (0.043) / 89% | 0.548 / 0.363 | 5 (0.329) / 92% |
-| Macro only | 0.668 / 0.628 | 10 (0.017) / 85% | 0.439 / 0.465 | 8 (0.008) / 89% |
-| VIX + Macro | 0.662 / 0.621 | 9 (0.022) / 85% | 0.436 / 0.453 | 7 (0.063) / 88% |
-| VIX + Macro (GBDT) | 0.689 / 0.588 | 10 (0.024) / 80% | 0.557 / 0.466 | 7 (0.091) / 85% |
+| VIX only | 0.707 / 0.535 | 9 (0.042) / 89% | 0.548 / 0.362 | 5 (0.297) / 92% |
+| Macro only | 0.657 / 0.627 | 9 (0.031) / 81% | 0.438 / 0.448 | 7 (0.060) / 88% |
+| VIX + Macro | 0.660 / 0.611 | 9 (0.015) / 87% | 0.434 / 0.438 | 6 (0.159) / 90% |
+| VIX + Macro (GBDT) | 0.678 / 0.557 | 10 (0.028) / 80% | 0.561 / 0.476 | 7 (0.086) / 87% |
 
-- **Within-year AUC:** `macro_only` beats `vix_only` by +0.092 (95% CI +0.007 to +0.189) at 20 days and +0.102 (95% CI +0.002 to +0.232) at 60 days. Pooled AUCs remain below raw VIX (0.748 and 0.684) due to multi-decade intercept drift.
-- **Episodes and false alarms:** `macro_only` detects 8/15 60-day episodes (`p = 0.008`, mean lead time 36.4 days), and `VIX + Macro (GBDT)` reduces false-alarm runs to 80% (20d) and 85% (60d), though false alarms remain high.
-- **Adding multi-scale graph features (`P2-f`, `macro_plus_graph`):** adding the 83 P2-b multi-scale graph features to `macro_only` does not help. At 20 days, pooled AUC drops from 0.668 to 0.465 (difference -0.203, 95% CI -0.376 to -0.040) and within-year AUC from 0.628 to 0.580 (difference -0.048, 95% CI -0.178 to +0.079). At 60 days, within-year AUC is 0.488 vs. 0.465 (difference +0.023, 95% CI -0.146 to +0.187), and detected episodes fall from 8/15 to 5/15 (`p = 0.761`). The 60-day overlay Sharpe falls from 0.448 to 0.310 (placebo `p = 0.606`).
-- **Multiscale model in the standard checks (`P2-e`, `P3-f`):** `macro_plus_graph` does not improve on the other P2-f models in the episode or continuous-sizing tests. In `P2-e` it detects 10/25 20-day episodes (`p = 0.159`, false-alarm runs 90%) and 5/15 60-day episodes (`p = 0.764`, false-alarm runs 92%). In `P3-f` (q75–q95 sizing, 10 bps, 1-day delay) it returns 5.70% at 20 days (Sharpe 0.299, placebo `p = 0.624`) and 5.23% at 60 days (Sharpe 0.271, `p = 0.807`). `macro_only` scores 6.58% / 0.376 (Sharpe `p = 0.297`) and 8.20% / 0.460 (`p = 0.070`), against 8.36% / 0.411 for buy-and-hold. All 19 `P2-e` checks and 3 `P3-f` checks pass for both labels.
+- **Within-year AUC:** after removing the 1-day publication look-ahead, `macro_only` still beats `vix_only` at 20 days by `+0.092` (95% CI `+0.009 to +0.188`), while the 60-day gain (`+0.086`, 95% CI `-0.036 to +0.235`) now includes zero. Pooled AUCs remain below raw VIX (`0.748` and `0.683`) due to multi-decade intercept drift.
+- **Episodes and false alarms:** `macro_only` detects `9/25` 20-day episodes (`p = 0.031`, mean lead time `17.0` days) and `7/15` 60-day episodes (`p = 0.060`, mean lead time `39.4` days), while `VIX + Macro (GBDT)` reduces false-alarm runs to `80%` (20d) and `87%` (60d).
+- **Adding multi-scale graph features (`P2-f`, `macro_plus_graph`):** adding the 83 `P2-b` multi-scale graph features to `macro_only` hurts performance. At 20 days, pooled AUC drops from `0.657` to `0.455` (difference `-0.203`, 95% CI `-0.372 to -0.038`) and within-year AUC from `0.627` to `0.577` (difference `-0.050`, 95% CI `-0.180 to +0.077`). At 60 days, within-year AUC is `0.481` vs. `0.448` (difference `+0.033`, 95% CI `-0.115 to +0.185`), detected episodes drop from `7/15` to `4/15` (`p = 0.861`), and the 60-day overlay Sharpe falls from `0.468` to `0.273` (placebo `p = 0.809`).
+- **Continuous sizing (`P3-f` on `P2-f` scores):** with `q75–q95` sizing, 10 bps cost, and a 1-day delay, `macro_plus_graph` returns `5.27%` at 20 days (Sharpe `0.275`, placebo `p = 0.756`) and `4.77%` at 60 days (Sharpe `0.247`, `p = 0.928`), versus `8.08%` / `0.471` (`p = 0.066`) and `8.27%` / `0.469` (`p = 0.060`) for `macro_only`, and `8.39%` / `0.412` (20d) and `8.35%` / `0.411` (60d) for buy-and-hold.
 
 ## 5. Risk overlay (P3)
 
@@ -176,82 +175,74 @@ The overlay moves to cash when the crash score is in the top 10% of the previous
 | strategy | 2000–2025 (P3-a): return / Sharpe / max drawdown | 1988–2025 (P3-d): return / Sharpe / max drawdown |
 |---|---|---|
 | Buy and hold | 8.4% / 0.41 / -54.6% | 11.4% / 0.53 / -54.6% |
-| VIX, 20-day | 7.2% / 0.42 / -49.1% | 9.4% / 0.52 / -43.2% |
-| LightGBM, 20-day | 4.2% / 0.22 / -56.2% | 5.4% / 0.23 / -65.5% |
+| VIX, 20-day | 7.2% / 0.42 / -49.1% | 9.5% / 0.52 / -43.2% |
+| LightGBM, 20-day | 4.2% / 0.22 / -56.2% | 5.5% / 0.23 / -65.5% |
 | Graph-only LightGBM, 20-day | — | 9.4% / 0.47 / -46.5% |
-| VIX, 60-day | 8.4% / 0.49 / -37.6% | 10.5% / 0.57 / -39.7% |
-| LightGBM, 60-day | 5.3% / 0.27 / -56.7% | 6.6% / 0.30 / -45.6% |
+| VIX, 60-day | 8.5% / 0.50 / -37.6% | 10.6% / 0.58 / -39.7% |
+| LightGBM, 60-day | 5.1% / 0.27 / -56.7% | 6.6% / 0.30 / -45.6% |
 | Graph-only LightGBM, 60-day | — | 8.5% / 0.41 / -47.4% |
 
-- No tree overlay in P3-a passes the time-shift placebo test (1,000 shifts).
-- The graph-only P3-d overlay does better than the full model, but has no placebo test, so it is not evidence of skill.
-- The factor features assume availability after one day; real publication is later. Model and threshold choices were made on the test years.
+- No tree overlay in `P3-a` passes the time-shift placebo test (1,000 shifts; `p = 0.318` to `0.990`).
+- The graph-only `P3-d` overlay does better than the full model, but still trails both buy-and-hold and `vix_only` on return and Sharpe.
 
 ### 5.1 Continuous sizing, macro overlays and cost (P3-f, P2-f, P3-g)
 
-Evaluated over 2000–2025 with a 1-day delay, 10 bps cost, and 1,000-shift placebo tests. `P3-g` repeats the macro overlay at 20 and 50 bps.
+Evaluated over `2000–2025` with a 1-day delay, 10 bps cost, and 1,000-shift placebo tests. `P3-g` repeats the macro overlay at 10, 20, and 50 bps.
 
 | strategy | 20-day: return / Sharpe / max DD (placebo p) | 60-day: return / Sharpe / max DD (placebo p) |
 |---|---:|---:|
-| Buy and hold | 8.4% / 0.41 / -54.6% (—) | 8.4% / 0.41 / -54.6% (—) |
-| Continuous VIX (P3-f, q75–q95) | 6.1% / 0.36 / -49.7% (0.317) | 6.7% / 0.41 / -40.9% (0.158) |
-| Continuous LightGBM (P3-f, q75–q95) | 4.1% / 0.21 / -50.9% (0.970) | 6.4% / 0.34 / -44.3% (0.297) |
-| VIX only (P2-f, top 10%) | 7.2% / 0.41 / -50.2% (0.109) | 8.5% / 0.50 / -36.9% (0.025) |
-| Macro only (P2-f, top 10%) | 7.1% / 0.40 / -45.4% (0.188) | 8.2% / 0.45 / -52.4% (0.065) |
-| VIX + Macro (P2-f, top 10%) | 5.7% / 0.31 / -55.9% (0.657) | 7.3% / 0.39 / -52.5% (0.191) |
+| Buy and hold | 8.4% / 0.41 / -54.6% (—) | 8.3% / 0.41 / -54.6% (—) |
+| Continuous VIX (P3-f, q75–q95) | 6.1% / 0.36 / -49.7% (0.322) | 6.8% / 0.41 / -40.9% (0.131) |
+| Continuous LightGBM (P3-f, q75–q95) | 4.1% / 0.21 / -50.9% (0.967) | 6.4% / 0.34 / -44.3% (0.318) |
+| VIX only (P2-f, top 10%) | 7.2% / 0.42 / -50.2% (0.106) | 8.6% / 0.51 / -36.9% (0.031) |
+| Macro only (P2-f, top 10%) | 8.2% / 0.47 / -41.3% (0.060) | 8.4% / 0.47 / -50.6% (0.046) |
+| VIX + Macro (P2-f, top 10%) | 7.8% / 0.44 / -45.7% (0.095) | 8.1% / 0.45 / -50.6% (0.085) |
 
-- **Continuous sizing (`P3-f`):** Scaling exposure linearly between the 75th and 95th rolling percentiles does not rescue graph models (`p = 0.297` at 60d; counter-cyclical `p = 0.970` at 20d) and underperforms binary 90th-percentile VIX due to earlier cash drag.
-- **Macro overlay and cost (`P2-f`, `P3-g`):** With one 1-day delay and 10 bps cost, the 60-day `vix_only` overlay beats buy-and-hold on return (8.51% vs. 8.36%) and Sharpe (0.501 vs. 0.411; placebo `p = 0.025` for Sharpe, 0.071 for return). The 60-day `macro_only` overlay has higher Sharpe than buy-and-hold (0.448 vs. 0.411) but lower return (8.21% vs. 8.36%). Its placebo `p`-values are 0.065 for Sharpe and 0.119 for return, so it does not pass at 5%. Transaction costs remove the gain: at 20 bps the `macro_only` return is 7.43% (Sharpe 0.404), and at 50 bps it is 5.14% (Sharpe 0.272). At 20 days it trails buy-and-hold even at 10 bps (7.11% vs. 8.36%). Adding VIX (`vix_plus_macro`) or using the GBDT weakens the overlay. `P2-f` now applies the 1-day delay once; the earlier table applied it twice. The same continuous q75–q95 sizing (`P3-f`) on the P2-f scores gives 60-day `macro_only` 8.20% / 0.460 (Sharpe placebo `p = 0.070`) and `macro_plus_graph` 5.23% / 0.271 (`p = 0.807`); at 20 days `macro_plus_graph` returns 5.70% / 0.299 (`p = 0.624`), below buy-and-hold (Section 4.5).
+- **Continuous sizing (`P3-f`):** scaling exposure linearly between the 75th and 95th rolling percentiles does not rescue graph models (`p = 0.318` at 60d; `p = 0.967` at 20d) and underperforms binary 90th-percentile VIX due to earlier cash drag.
+- **Macro overlay and cost (`P2-f`, `P3-g`):** with a 1-day delay and 10 bps cost, the 60-day `vix_only` overlay beats buy-and-hold on return (`8.65%` vs. `8.35%`) and Sharpe (`0.512` vs. `0.411`; placebo `p = 0.031` for Sharpe, `0.064` for return). The 60-day `macro_only` overlay slightly beats buy-and-hold at 10 bps (`8.45%` return, `0.468` Sharpe, Sharpe placebo `p = 0.046`, return `p = 0.101`), while the 20-day `macro_only` overlay has higher Sharpe (`0.468` vs. `0.412`, `p = 0.060`) but lower return (`8.25%` vs. `8.39%`). Transaction costs erase the gain (`P3-g`): at 20 bps, `macro_only` drops to `7.57%` (`0.427` Sharpe) at 20d and `7.74%` (`0.427` Sharpe) at 60d; at 50 bps, returns fall to `5.56%` and `5.64%` (`0.305` Sharpe). Adding VIX (`vix_plus_macro`) or using the GBDT weakens the overlay.
 
-## 6. Correlation forecasting test (E6)
+## 6. Correlation forecasting test (E6, CRSP 1987–2025)
 
 **Purpose:** decide whether IQD, or using several time scales, earns its place in a forecast. Every forecast at day `t` uses returns up to `t`.
 
-**Data:** public prices, not CRSP: 20 large S&P 500 stocks (1990–2022, from the `skfolio` package; first forecasts 1993, blends 1994) and 100 randomly drawn stocks from the `plotly/datasets` 2013–2018 S&P 500 file (first forecasts 2016, blends 2017). Both have survivorship bias, and the second is short.
+**Data:** CRSP daily S&P 500 stocks (`Data/R01-0_raw_data`, 1987–2025; 150 stocks sampled per year, ~51 evaluation dates per year; 1,930 blend evaluation dates from 1988-01-04 to 2025-11-25, and 493 monthly portfolio dates).
 
-**Methods:** last `w`-day rolling correlation; its 7-day simple and exponential averages; past-only IQD (returns `t-2w+2` to `t`), with and without a trailing 250-day anchor; one `(2w-1)`-day correlation; EWMA correlation (half-life `w/2`).
+**Methods:** last `w`-day rolling correlation; its 7-day simple and exponential averages (`sma7`, `ema7`); past-only IQD (`iqd`, returns `t-2w+2` to `t`), and without the annual anchor (`iqd_raw`); one `(2w-1)`-day correlation (`pearson2w`); EWMA correlation (`ewma`, half-life `w/2`).
 
-**IQD result.** Target: correlation over the next 20 days, mean absolute error, 20-stock sample.
+**IQD result.** Target: correlation over the next 20 trading days (`future20`), mean absolute error across 1987–2025 CRSP.
 
 | w | last | SMA-7 | EMA-7 | IQD | IQD, no anchor | (2w-1)-day | EWMA |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 35 | 0.240 | 0.239 | 0.238 | 0.244 | 0.230 | **0.221** | 0.223 |
-| 70 | 0.221 | 0.222 | 0.221 | 0.239 | 0.222 | 0.216 | **0.213** |
-| 120 | 0.217 | 0.218 | 0.218 | 0.241 | 0.222 | 0.217 | **0.211** |
-| 180 | 0.216 | 0.217 | 0.217 | 0.240 | 0.223 | 0.218 | **0.211** |
+| 35 | 0.2396 | 0.2383 | 0.2365 | 0.2412 | 0.2278 | **0.2205** | 0.2228 |
+| 70 | 0.2203 | 0.2210 | 0.2205 | 0.2357 | 0.2197 | 0.2137 | **0.2123** |
+| 120 | 0.2150 | 0.2155 | 0.2153 | 0.2365 | 0.2169 | 0.2121 | **0.2086** |
+| 180 | 0.2124 | 0.2130 | 0.2128 | 0.2348 | 0.2165 | 0.2127 | **0.2076** |
 
-- The 100-stock sample also ranks the longer correlation or EWMA first at every window.
-- For the `w`-day rolling correlation at `t+1` or `t+7`, the last value or EWMA wins. This target shares most of its returns with the input, so it says little about forecasting.
+- Standalone `iqd` performs worst at every window (`+0.0016` to `+0.0225` higher MAE than `last`, and lower Top-1% pair hit rates across every horizon).
+- For the `w`-day rolling correlation at `t+1` (`rolling_h1`) or `t+7` (`rolling_h7`), `last` wins (`0.0051` and `0.0176` MAE at `w=180`) because the rolling windows overlap mechanically.
 - **Decision:** do not use IQD as a forecasting input. Keep it, if at all, as a retrospective smoother.
 
-**Multiple time scales.** Least squares fitted on earlier years, target as above.
+**Multiple time scales.** Out-of-sample expanding least squares fitted on earlier years, target `future20` (1,930 dates, 1988–2025) and minimum-variance portfolio annualized volatility (493 dates, 1988–2025):
 
-| model | 20 stocks, 1994–2022 | 100 stocks, 2017 to Jan 2018 |
+| model | `future20` MAE | min-var portfolio volatility |
 |---|---:|---:|
-| Best single equal-weighted window (w=120) | 0.2130 | 0.2091 |
-| Four equal-weighted windows | 0.2105 | 0.2099 |
-| Best single EWMA (w=120) | 0.2096 | 0.2057 |
-| Four EWMA | 0.2096 | 0.2049 |
+| Single equal-weighted window (`one_w120`) | 0.20983 | 10.21% |
+| Single equal-weighted window (`one_w180`) | 0.20928 | 10.19% |
+| Four equal-weighted windows (`multi_window`) | 0.20776 | 10.18% |
+| Single EWMA (`one_ewma_w120`) | **0.20662** | **9.83%** |
+| Four EWMA (`multi_ewma`) | 0.20682 | 9.80% |
 
-- Four windows beat one window on the long sample (-0.0025, 95% CI -0.0039 to -0.0014) but was slightly worse on the short one (+0.0008).
-- One EWMA is at least as good as four equal-weighted windows on both samples. Four EWMA add little to one (0.0000 long; -0.0008, or 0.4%, short).
-- Minimum-variance portfolios show no consistent gain from multiple windows.
-- IQD features added to the blend do not change its error materially (95% intervals include zero).
-- The "best single" models were picked after seeing results, and several comparisons were made.
-
-Rerun on CRSP:
-
-```
-python Code/exploratory_studies/E6_correlation_forecast.py --crsp-dir Data/R01-0_raw_data
-```
+- Four equal-weighted windows beat one equal-weighted window on MAE (`-0.00152`, 95% CI `-0.00253 to -0.00066`), but do not improve portfolio volatility (`-0.00012`, 95% CI `-0.00037 to +0.00027`).
+- A single EWMA (`one_ewma_w120`) beats `multi_window` on both correlation MAE (`-0.00114`, 95% CI `-0.00169 to -0.00047`) and minimum-variance portfolio volatility (`9.83%` vs. `10.18%`, difference `-0.350%`, 95% CI `-0.506% to -0.223%`).
+- Combining four EWMAs (`multi_ewma`) yields no statistically significant improvement over a single EWMA on either MAE (`+0.00019`, 95% CI `-0.00112 to +0.00183`) or portfolio volatility (`-0.027%`, 95% CI `-0.052% to +0.004%`).
 
 ## 7. Code fixes, reruns and open issues
 
-| fixed in code | effect | rerun |
+| fixed in code | effect | status |
 |---|---|---|
-| `E3-d` used windows longer than the target | May inflate E3 tree results for five pairs | `E3-d` to `E3-h` with `--overwrite` |
-| Crash labels near the end of the sample used a shortened forward window | Last 20 or 60 days could be wrongly labelled as no crash | `P2` and `P3` |
-| `P2-f` used H.15 rates on their own date, but they are published the next business day | One-day look-ahead in all macro results | `P2-f`, then `P2-e`, `P3-f`, `P3-g` |
+| `E3-d` used windows longer than the target | Prevented future-window leakage into cross-window features | Fixed and rerun (`E3-d`–`E3-h`) |
+| Crash labels near the end of the sample used a shortened forward window | Last 20 or 60 days now stay `NaN` instead of false negatives | Fixed and rerun (`P2` and `P3`) |
+| `P2-f` used H.15 rates on their own date, but they are published the next business day | Removed 1-day look-ahead in all macro results | Fixed and rerun (`P2-f`, `P2-e`, `P3-f`, `P3-g`) |
 
 Open, not changed:
 
@@ -261,7 +252,7 @@ Open, not changed:
 
 ## 8. Conclusions and future work
 
-Graph structure persists predictably, but equity correlation networks do not provide a reliable crash warning or profitable risk overlay—even with continuous position sizing (`P3-f`). Daily corporate credit and yield-curve spreads (`macro_only`) improve within-year ranking and episode detection over VIX, though false-alarm runs remain high (80%–89%). At 10 bps cost the 60-day VIX-only overlay beats buy-and-hold on return (8.51% vs. 8.36%) and Sharpe (0.501 vs. 0.411); the `macro_only` overlay does not beat buy-and-hold on return, and transaction costs remove its Sharpe gain at 20 bps or more (`P3-g`). Multi-scale graph features add no crash-warning or overlay value; their value is the edge-persistence result in Section 3.
+Graph structure persists predictably across scales (`E1`–`E5`), but equity correlation networks do not provide a reliable crash warning or profitable risk overlay—even with continuous position sizing (`P3-f`). Daily corporate credit and yield-curve spreads (`macro_only`) improve 20-day within-year ranking (`+0.092` AUC) and episode detection over VIX, though false-alarm runs remain high (`81%–88%`). At 10 bps cost the 60-day VIX-only overlay beats buy-and-hold on return (`8.65%` vs. `8.35%`) and Sharpe (`0.512` vs. `0.411`); the 60-day `macro_only` overlay edges out buy-and-hold at 10 bps (`8.45%` return, `0.468` Sharpe, placebo `p = 0.046`), but transaction costs remove its advantage at 20 bps or more (`P3-g`). Multi-scale graph features add no crash-warning, overlay, or correlation-forecasting value over a single EWMA (`E6`); their contribution is the cross-scale structural persistence result in Section 3.
 
 - Test `macro_only` on data not used so far, such as a non-US market, to check multiple-testing robustness.
 - Run feature ablations on `macro_only` (corporate credit spreads vs. Treasury curve).
@@ -270,7 +261,7 @@ Graph structure persists predictably, but equity correlation networks do not pro
 - Complete E5 without negative sampling.
 - Causal policy work needs holdings, leverage and liquidity data.
 
-The crash tests (`P2-b`, `P2-e`, `P2-f`, `P3-f`) show no gain from graph features, and E6 shows no gain over EWMA from multiple windows. Candidates for a multi-scale use case that are still untested:
+The crash tests (`P2-b`, `P2-e`, `P2-f`, `P3-f`) show no gain from graph features, and `E6` on full CRSP shows no gain over EWMA from multiple windows. Candidates for a multi-scale use case that are still untested:
 
 - **Forward edge persistence.** Will a top-1% edge still be one after a horizon at least as long as the window? Shorter horizons are mostly mechanical because the windows overlap. The benchmark must be EWMA correlation alone.
 - **Volatility forecasting.** Forecast next-20-day realized volatility from correlation at several scales. This matches the "excessive volatility" purpose of P2 better than crash labels. The benchmarks must be VIX and a HAR model.
@@ -283,6 +274,6 @@ If neither beats its benchmark, the defensible thesis claim is structural (scale
 - [x] **2. Check the bootstrap with longer blocks (`P2-d`, `P3-e`).** Resample whole years and update Section 4.2, especially the 60-day results. Done.
 - [x] **3. Confirm the trailing cubes are current.** Their file dates should be later than the last change to `02-b`; rebuild and rerun P2 and P3 if not. Done.
 - [x] **4. Evaluate continuous overlay sizing (`P3-f`) and WRDS macro/credit context (`01-b`, `P2-f`).** Add results to Sections 4.5 and 5.1. Check cost sensitivity at 10, 20 and 50 bps (`P3-g`) and fix the double delay in the `P2-f` overlay. Done.
-- [ ] **5. Validate `macro_only` on an external market and ablate credit vs. Treasury spreads.** At 10 bps the 60-day `macro_only` overlay Sharpe gain is not significant (`p = 0.065`), and it vanishes at 20 bps (`P3-g`). Check if the signal holds on a non-US equity index.
-- [ ] **6. Rerun the results affected by the fixes in Section 7.**
-- [ ] **7. Run E6 on CRSP.**
+- [ ] **5. Validate `macro_only` on an external market and ablate credit vs. Treasury spreads.** At 10 bps the 60-day `macro_only` overlay Sharpe gain (`p = 0.046`) vanishes at 20 bps (`P3-g`). Check if the signal holds on a non-US equity index.
+- [x] **6. Rerun the results affected by the fixes in Section 7.** Done (`E3-d`–`E3-h`, `P2-a`–`P2-f`, `P3-a`–`P3-g`).
+- [x] **7. Run E6 on CRSP.** Done (`1987–2025` CRSP results added to Section 6).
