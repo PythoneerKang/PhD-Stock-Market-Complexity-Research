@@ -3,7 +3,7 @@
 ## 1. Summary
 
 - **Edge persistence (retrospective).** Extended tree models predict same-day persistence better than logistic regression on every window pair tested.
-- **Crash early warning (forecasting).** Graph features show no consistent added value over VIX. Unrevised credit and yield-curve features (`macro_only`) improve within-year AUC and episode detection over VIX, though false-alarm runs remain high (80%–89%).
+- **Crash early warning (forecasting).** Graph features show no consistent added value over VIX. Multi-scale graph features also add no value to the macro model (`P2-f`, `P2-e`, `P3-f`). Unrevised credit and yield-curve features (`macro_only`) improve within-year AUC and episode detection over VIX, though false-alarm runs remain high (80%–89%).
 - **Risk overlay.** No graph or tree overlay beats buy-and-hold on return, even with continuous quantile sizing (`P3-f`). At 10 bps cost, the 60-day VIX-only overlay beats buy-and-hold (8.51% vs. 8.36%, Sharpe 0.501 vs. 0.411; placebo `p = 0.025` for Sharpe). The 60-day `macro_only` overlay has higher Sharpe (0.448) but lower return (8.21%) than buy-and-hold, and its Sharpe gain is not significant (`p = 0.065`). At 20 bps or more, transaction costs remove the macro overlay gain (`P3-g`).
 - **Policy limit.** The data support prediction and simulation, not causal intervention: there are no holdings, leverage, margin-loan, order-book or funding data.
 
@@ -107,7 +107,7 @@ The high IQD scores do not survive the switch to past-only data. The trailing av
 
 ### 4.4 Crash episodes (P2-e)
 
-A crash is detected only by an alert on a `label=1` day. A false alarm is an alert run with no such day, so alerts late in a fall count as false. `p` compares detection with 1,000 time-shifted alert series. The run now includes the saved P2-f predictions (last row).
+A crash is detected only by an alert on a `label=1` day. A false alarm is an alert run with no such day, so alerts late in a fall count as false. `p` compares detection with 1,000 time-shifted alert series. The run includes the saved P2-f predictions (last row).
 
 | model | 20-day detected (of 25) | p | false-alarm runs | 60-day detected (of 15) | p | false-alarm runs |
 |---|---:|---:|---:|---:|---:|---:|
@@ -174,14 +174,24 @@ Evaluated over 2000–2025 with a 1-day delay, 10 bps cost, and 1,000-shift plac
 
 ## 6. Conclusions and future work
 
-Graph structure persists predictably, but equity correlation networks do not provide a reliable crash warning or profitable risk overlay—even with continuous position sizing (`P3-f`). Daily corporate credit and yield-curve spreads (`macro_only`) improve within-year ranking and episode detection over VIX, though false-alarm runs remain high (80%–89%). At 10 bps cost the 60-day VIX-only overlay beats buy-and-hold on return (8.51% vs. 8.36%) and Sharpe (0.501 vs. 0.411); the `macro_only` overlay does not beat buy-and-hold on return, and transaction costs remove its Sharpe gain at 20 bps or more (`P3-g`).
+Graph structure persists predictably, but equity correlation networks do not provide a reliable crash warning or profitable risk overlay—even with continuous position sizing (`P3-f`). Daily corporate credit and yield-curve spreads (`macro_only`) improve within-year ranking and episode detection over VIX, though false-alarm runs remain high (80%–89%). At 10 bps cost the 60-day VIX-only overlay beats buy-and-hold on return (8.51% vs. 8.36%) and Sharpe (0.501 vs. 0.411); the `macro_only` overlay does not beat buy-and-hold on return, and transaction costs remove its Sharpe gain at 20 bps or more (`P3-g`). Multi-scale graph features add no crash-warning or overlay value; their value is the edge-persistence result in Section 3.
 
 - Test `macro_only` on data not used so far, such as a non-US market, to check multiple-testing robustness.
-- Run feature ablations on `macro_only` (corporate credit spreads vs. Treasury curve) and evaluate continuous sizing on `macro_only` scores.
+- Run feature ablations on `macro_only` (corporate credit spreads vs. Treasury curve).
 - Reduce overlay turnover (for example, a trade deadband or a slower threshold) so the overlay can survive 20–50 bps costs.
-- Reduce the multi-scale graph feature set.
+- Keep multi-scale graph features out of the crash model; use them in the edge-persistence study.
 - Complete E5 without negative sampling.
 - Causal policy work needs holdings, leverage and liquidity data.
+
+The multi-scale data work well for edge persistence and poorly for crash timing. New tests should therefore target edge persistence or network structure, not crashes. In order of promise:
+
+- **Forward edge persistence (strongest).** E1–E5 predict same-day persistence only. Test a 1-day or 5-day-ahead target: given the graphs at day `t`, will the edge stay in the top-1% graph at `t+1`? This uses the trailing cubes (no look-ahead) and can reuse E5 code. If it works, it shows the persistence result has real-time value.
+- **Predicted edges to forecast correlation or concentration.** Use the predicted persistent edge set to forecast next-month realized pairwise correlation, portfolio variance, or the number of effective stocks (diversification). This target differs from the crash labels and from overlay returns. Only daily returns are needed.
+- **Network centrality as a financial-stability monitor.** Rank stocks and sectors by short-window vs. long-window centrality (for example, the gap between `w=35` and `w=180`). Test if this rank flags nodes that later become hubs. This fits the policy framing (monitoring, not trading) and needs no holdings data.
+- **Cross-scale divergence as a regime indicator (descriptive).** Test if the gap between short and long scales (for example, `mean_iqd` at `w=35` minus `w=180`) marks stress periods better than a single scale. Keep it descriptive. Crash prediction and overlay use of graph features are already ruled out.
+- **Volatility or drawdown forecast instead of crash labels.** Crash labels are rare (about 10%–15% events), so AUC is noisy. A continuous target (next-20-day realized volatility or index drawdown) gives more signal per day and needs only a small change to `P2-b`.
+
+Skip new crash or overlay tests: `P2-b`, `P2-e`, `P2-f` and `P3-f` already show no gain.
 
 ## To do
 
