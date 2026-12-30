@@ -3,18 +3,18 @@
 ## 1. Summary
 
 - **Edge persistence (retrospective).** Extended tree models predict same-day persistence better than logistic regression on every window pair tested.
-- **Crash early warning (forecasting).** Graph features show no consistent added value over VIX. All graph inputs for forecasting use past data only.
-- **Risk overlay.** No tree-model overlay beats buy-and-hold on return.
+- **Crash early warning (forecasting).** Graph features show no consistent added value over VIX. Unrevised credit and yield-curve features (`macro_only`) improve within-year AUC and episode detection over VIX, though false-alarm runs remain high (80%–89%).
+- **Risk overlay.** No graph or tree overlay beats buy-and-hold on return, even with continuous quantile sizing (`P3-f`). At 10 bps cost, the 60-day VIX-only overlay beats buy-and-hold (8.51% vs. 8.36%, Sharpe 0.501 vs. 0.411; placebo `p = 0.025` for Sharpe). The 60-day `macro_only` overlay has higher Sharpe (0.448) but lower return (8.21%) than buy-and-hold, and its Sharpe gain is not significant (`p = 0.065`). At 20 bps or more, transaction costs remove the macro overlay gain (`P3-g`).
 - **Policy limit.** The data support prediction and simulation, not causal intervention: there are no holdings, leverage, margin-loan, order-book or funding data.
 
 ## 2. Data and method
 
-- **Data:** daily CRSP S&P 500 stocks, Fama-French factors and VIX, 1984–2025 (10,583 market days). Before 1990, VIX is proxied by realized volatility.
+- **Data:** daily CRSP S&P 500 stocks, Fama-French factors and VIX, 1984–2025 (10,583 market days). Before 1990, VIX is proxied by realized volatility. Macro and credit series (19 columns: `t10y3m`, `t10y2y`, `funding_spread`, `hy_oas`, `ig_oas`, `baa_aaa_spread`, changes, and rolling z-scores) come from WRDS `frb_all.rates_daily` (`01-b_fetch_macro_wrds.py`). `P2-f` uses 9 of these columns.
 - **IQD** (integrated quasi-differentiation; Cheong, Kang and Yen, 2025) is a smoothed correlation using returns from `t-w+1` to `t+w-1`, centred on the calendar year. It is two-sided, so it is used only for retrospective work (E1–E5). Gaps in returns leave small jumps between segments.
 - **Trailing correlation** uses returns up to `t` only and is the forecasting input (P2, P3).
 - **Graphs:** the top fraction `q = 0.01` of pairs, windows 35, 70, 120 and 180 days. E1–E5 use Ollivier-Ricci post-surgery graphs, available for 12 years (2008, 2014–2023, 2025).
 
-**Code:** scripts `01`–`05` in `Code/` build the data (`02-0` IQD, `02-b` trailing correlation); E1–E5 are in `Code/exploratory_studies/`; P1–P3 are in `Code/policy_use_cases/`; `pipeline_common.py` holds shared functions. Data goes to `Data/`. This report is in `Documentation/`.
+**Code:** scripts `01`–`05` in `Code/` build the data (`01-b` WRDS macro/credit, `02-0` IQD, `02-b` trailing correlation); E1–E5 are in `Code/exploratory_studies/`; P1–P3 (`P2-a`–`P2-f`, `P3-a`–`P3-g`) are in `Code/policy_use_cases/`; `pipeline_common.py` holds shared functions. Data goes to `Data/`. This report is in `Documentation/`.
 
 ## 3. Edge persistence (E1–E5)
 
@@ -121,6 +121,20 @@ A crash is detected only by an alert on a `label=1` day. A false alarm is an ale
 - False alarms are very common for every model.
 - No detection result survives a Bonferroni correction for 18 tests. No 60-day model beats chance even before correction.
 
+### 4.5 Macro and credit context vs. VIX (P2-f)
+
+Tested on 6,538 out-of-sample days (2000–2025, 26 year blocks) using 9 daily WRDS Treasury and corporate bond spread features (`01-b_fetch_macro_wrds.py`), without graph features. The macro file ends on 2025-02-11: for later test dates the logistic models fill missing values with the training median and the tree model treats them as missing. The model list also names VIX term-structure, ICSA and NFCI features, but these columns are not in the current file and were not used.
+
+| model | 20-day pooled / within-year AUC | 20-day episodes (of 25, p) / FA | 60-day pooled / within-year AUC | 60-day episodes (of 15, p) / FA |
+|---|---:|---:|---:|---:|
+| VIX only | 0.707 / 0.536 | 9 (0.043) / 89% | 0.548 / 0.363 | 5 (0.329) / 92% |
+| Macro only | 0.668 / 0.628 | 10 (0.017) / 85% | 0.439 / 0.465 | 8 (0.008) / 89% |
+| VIX + Macro | 0.662 / 0.621 | 9 (0.022) / 85% | 0.436 / 0.453 | 7 (0.063) / 88% |
+| VIX + Macro (GBDT) | 0.689 / 0.588 | 10 (0.024) / 80% | 0.557 / 0.466 | 7 (0.091) / 85% |
+
+- **Within-year AUC:** `macro_only` beats `vix_only` by +0.092 (95% CI +0.007 to +0.189) at 20 days and +0.102 (95% CI +0.002 to +0.232) at 60 days. Pooled AUCs remain below raw VIX (0.748 and 0.684) due to multi-decade intercept drift.
+- **Episodes and false alarms:** `macro_only` detects 8/15 60-day episodes (`p = 0.008`, mean lead time 36.4 days), and `VIX + Macro (GBDT)` reduces false-alarm runs to 80% (20d) and 85% (60d), though false alarms remain high.
+
 ## 5. Risk overlay (P3)
 
 The overlay moves to cash when the crash score is in the top 10% of the previous 756 days of out-of-sample scores. It trades with a 1-day delay and 10 bps cost.
@@ -139,13 +153,30 @@ The overlay moves to cash when the crash score is in the top 10% of the previous
 - The graph-only P3-d overlay does better than the full model, but has no placebo test, so it is not evidence of skill.
 - The factor features assume availability after one day; real publication is later. Model and threshold choices were made on the test years.
 
+### 5.1 Continuous sizing, macro overlays and cost (P3-f, P2-f, P3-g)
+
+Evaluated over 2000–2025 with a 1-day delay, 10 bps cost, and 1,000-shift placebo tests. `P3-g` repeats the macro overlay at 20 and 50 bps.
+
+| strategy | 20-day: return / Sharpe / max DD (placebo p) | 60-day: return / Sharpe / max DD (placebo p) |
+|---|---:|---:|
+| Buy and hold | 8.4% / 0.41 / -54.6% (—) | 8.4% / 0.41 / -54.6% (—) |
+| Continuous VIX (P3-f, q75–q95) | 6.1% / 0.36 / -49.7% (0.317) | 6.7% / 0.41 / -40.9% (0.158) |
+| Continuous LightGBM (P3-f, q75–q95) | 4.1% / 0.21 / -50.9% (0.970) | 6.4% / 0.34 / -44.3% (0.297) |
+| VIX only (P2-f, top 10%) | 7.2% / 0.41 / -50.2% (0.109) | 8.5% / 0.50 / -36.9% (0.025) |
+| Macro only (P2-f, top 10%) | 7.1% / 0.40 / -45.4% (0.188) | 8.2% / 0.45 / -52.4% (0.065) |
+| VIX + Macro (P2-f, top 10%) | 5.7% / 0.31 / -55.9% (0.657) | 7.3% / 0.39 / -52.5% (0.191) |
+
+- **Continuous sizing (`P3-f`):** Scaling exposure linearly between the 75th and 95th rolling percentiles does not rescue graph models (`p = 0.297` at 60d; counter-cyclical `p = 0.970` at 20d) and underperforms binary 90th-percentile VIX due to earlier cash drag.
+- **Macro overlay and cost (`P2-f`, `P3-g`):** With one 1-day delay and 10 bps cost, the 60-day `vix_only` overlay beats buy-and-hold on return (8.51% vs. 8.36%) and Sharpe (0.501 vs. 0.411; placebo `p = 0.025` for Sharpe, 0.071 for return). The 60-day `macro_only` overlay has higher Sharpe than buy-and-hold (0.448 vs. 0.411) but lower return (8.21% vs. 8.36%). Its placebo `p`-values are 0.065 for Sharpe and 0.119 for return, so it does not pass at 5%. Transaction costs remove the gain: at 20 bps the `macro_only` return is 7.43% (Sharpe 0.404), and at 50 bps it is 5.14% (Sharpe 0.272). At 20 days it trails buy-and-hold even at 10 bps (7.11% vs. 8.36%). Adding VIX (`vix_plus_macro`) or using the GBDT weakens the overlay. `P2-f` now applies the 1-day delay once; the earlier table applied it twice.
+
 ## 6. Conclusions and future work
 
-Graph structure persists predictably, but in these tests it does not give a reliable crash warning. VIX remains the reference.
+Graph structure persists predictably, but equity correlation networks do not provide a reliable crash warning or profitable risk overlay—even with continuous position sizing (`P3-f`). Daily corporate credit and yield-curve spreads (`macro_only`) improve within-year ranking and episode detection over VIX, though false-alarm runs remain high (80%–89%). At 10 bps cost the 60-day VIX-only overlay beats buy-and-hold on return (8.51% vs. 8.36%) and Sharpe (0.501 vs. 0.411); the `macro_only` overlay does not beat buy-and-hold on return, and transaction costs remove its Sharpe gain at 20 bps or more (`P3-g`).
 
-- Test any new feature or threshold on data not used so far, such as another market.
-- Improve alert calibration and test partial risk-off positions.
-- Reduce the multi-scale feature set.
+- Test `macro_only` on data not used so far, such as a non-US market, to check multiple-testing robustness.
+- Run feature ablations on `macro_only` (corporate credit spreads vs. Treasury curve) and evaluate continuous sizing on `macro_only` scores.
+- Reduce overlay turnover (for example, a trade deadband or a slower threshold) so the overlay can survive 20–50 bps costs.
+- Reduce the multi-scale graph feature set.
 - Complete E5 without negative sampling.
 - Causal policy work needs holdings, leverage and liquidity data.
 
@@ -154,3 +185,5 @@ Graph structure persists predictably, but in these tests it does not give a reli
 - [x] **1. Fix the trailing average (`P2-c`).** Stocks that have stopped trading stay in the graph for up to 119 days. In `build_trailing_average_metrics`, use `active_idx = np.sort(rec["cols"][mask.any(axis=1)])`, rerun with `--rebuild-graph-metrics`, and add the results to Section 4.3. Done.
 - [x] **2. Check the bootstrap with longer blocks (`P2-d`, `P3-e`).** Resample whole years and update Section 4.2, especially the 60-day results. Done.
 - [x] **3. Confirm the trailing cubes are current.** Their file dates should be later than the last change to `02-b`; rebuild and rerun P2 and P3 if not. Done.
+- [x] **4. Evaluate continuous overlay sizing (`P3-f`) and WRDS macro/credit context (`01-b`, `P2-f`).** Add results to Sections 4.5 and 5.1. Check cost sensitivity at 10, 20 and 50 bps (`P3-g`) and fix the double delay in the `P2-f` overlay. Done.
+- [ ] **5. Validate `macro_only` on an external market and ablate credit vs. Treasury spreads.** At 10 bps the 60-day `macro_only` overlay Sharpe gain is not significant (`p = 0.065`), and it vanishes at 20 bps (`P3-g`). Check if the signal holds on a non-US equity index.
