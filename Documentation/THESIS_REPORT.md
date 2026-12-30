@@ -151,6 +151,6 @@ Graph structure persists predictably, but in these tests it does not give a reli
 
 ## To do
 
-- [x] **1. Fix the trailing average (`P2-c`).** Stocks that have stopped trading stay in the graph for up to 119 days. In `build_trailing_average_metrics`, use `active_idx = np.sort(rec["cols"][mask.any(axis=1)])`, rerun with `--rebuild-graph-metrics`, and add the results to Section 4.3.
-- [x] **2. Check the bootstrap with longer blocks (`P2-d`, `P3-e`).** Resample whole years and update Section 4.2, especially the 60-day results.
-- [x] **3. Confirm the trailing cubes are current.** Their file dates should be later than the last change to `02-b`; rebuild and rerun P2 and P3 if not.
+- [x] **1. Fix the trailing average (`P2-c`).** Stocks that have stopped trading stay in the graph for up to 119 days. In `build_trailing_average_metrics`, use `active_idx = np.sort(rec["cols"][mask.any(axis=1)])`, rerun with `--rebuild-graph-metrics`, and add the results to Section 4.3. Done.
+- [x] **2. Check the bootstrap with longer blocks (`P2-d`, `P3-e`).** Resample whole years and update Section 4.2, especially the 60-day results. Done.
+- [x] **3. Confirm the trailing cubes are current.** Their file dates should be later than the last change to `02-b`; rebuild and rerun P2 and P3 if not. Done.
