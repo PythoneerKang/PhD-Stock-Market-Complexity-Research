@@ -314,6 +314,10 @@ def main() -> None:
     if not macro_cols:
         raise SystemExit("No recognized macro feature columns found in macro CSV.")
 
+    # H.15 rates for day t are published on the next business day.
+    macro = macro.sort_values("date").reset_index(drop=True)
+    macro[macro_cols] = macro[macro_cols].shift(1)
+
     panel_base = market.merge(
         macro[["date"] + macro_cols], on="date", how="inner"
     )

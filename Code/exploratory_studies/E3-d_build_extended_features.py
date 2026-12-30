@@ -82,7 +82,9 @@ def main():
             raise SystemExit(f"Missing baseline feature directory for {token}: {base_dir}")
         os.makedirs(pair_out, exist_ok=True)
         if allowed is None:
-            windows_arg = sorted(set(all_windows + [ws, wt]))
+            # Same rule as E3-a: a window longer than the target holds target
+            # information, so it is never used as a cross window.
+            windows_arg = sorted({w for w in all_windows if w < wt} | {ws, wt})
         else:
             if wt in allowed:
                 raise SystemExit(

@@ -121,10 +121,9 @@ def forward_drawdown(returns: pd.Series, horizon: int) -> np.ndarray:
     """Minimum wealth ratio over the next `horizon` days minus one."""
     wealth = (1.0 + returns).cumprod().to_numpy()
     out = np.full(len(wealth), np.nan, dtype=float)
-    for i in range(len(wealth) - 1):
-        end = min(len(wealth), i + horizon + 1)
-        if end > i + 1:
-            out[i] = wealth[i + 1 : end].min() / wealth[i] - 1.0
+    # Days without a full forward window stay NaN: their label is not known.
+    for i in range(len(wealth) - horizon):
+        out[i] = wealth[i + 1 : i + horizon + 1].min() / wealth[i] - 1.0
     return out
 
 

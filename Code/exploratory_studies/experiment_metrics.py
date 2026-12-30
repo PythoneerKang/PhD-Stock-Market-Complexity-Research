@@ -27,23 +27,6 @@ def edge_feature_filename(task, q, source_w, target_w, horizon):
     )
 
 
-def make_logistic_model(args):
-    return Pipeline([
-        ("imputer", SimpleImputer(strategy="median")),
-        ("scaler", StandardScaler()),
-        ("model", LogisticRegression(
-            max_iter=args.logreg_max_iter,
-            solver="lbfgs",
-            random_state=args.random_state,
-        )),
-    ])
-
-
-def predict_prob(fitted, X):
-    p = np.asarray(fitted.predict_proba(X)[:, 1], dtype=float)
-    return np.clip(np.nan_to_num(p, nan=0.5), 0.0, 1.0)
-
-
 def ranking_metrics(y_true, y_pred):
     """Return AP, ROC-AUC and Gini using one score sort; handles ties/constants."""
     y = np.asarray(y_true, dtype=float)

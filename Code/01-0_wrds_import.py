@@ -3,7 +3,7 @@ import os
 import pandas as pd
 import wrds
 
-db = wrds.Connection(wrds_username='s230047')
+db = wrds.Connection(wrds_username=os.environ.get('WRDS_USERNAME'))
 
 # ──────────────────────────────────────────────────────────────
 # Pull CIZ daily data in one-year blocks.

@@ -31,10 +31,6 @@ def ricci_filename(base_name, w, q):
     return f"ricci_cube_{base_name}_w{int(w)}_q{format_q(q)}.npy"
 
 
-def cascade_filename(base_name, w, q):
-    return f"cascade_map_{base_name}_w{int(w)}_q{format_q(q)}.npy"
-
-
 def parse_w_q_files(directory, prefix="vr_adj_cube", suffix=".npy"):
     """Return [{'base','w','q','path'}] for files named prefix_{base}_w{w}_q{q}.npy."""
     pattern = re.compile(
