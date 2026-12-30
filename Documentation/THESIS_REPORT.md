@@ -107,7 +107,7 @@ The high IQD scores do not survive the switch to past-only data. The trailing av
 
 ### 4.4 Crash episodes (P2-e)
 
-A crash is detected only by an alert on a `label=1` day. A false alarm is an alert run with no such day, so alerts late in a fall count as false. `p` compares detection with 1,000 time-shifted alert series.
+A crash is detected only by an alert on a `label=1` day. A false alarm is an alert run with no such day, so alerts late in a fall count as false. `p` compares detection with 1,000 time-shifted alert series. The run now includes the saved P2-f predictions (last row).
 
 | model | 20-day detected (of 25) | p | false-alarm runs | 60-day detected (of 15) | p | false-alarm runs |
 |---|---:|---:|---:|---:|---:|---:|
@@ -117,6 +117,7 @@ A crash is detected only by an alert on a `label=1` day. A false alarm is an ale
 | Graph only | 13 | 0.129 | 89% | 4 | 0.803 | 92% |
 | Graph + VIX | 9 | 0.115 | 87% | 4 | 0.478 | 85% |
 | Boosted trees | 14 | 0.040 | 88% | 9 | 0.121 | 90% |
+| Macro + multi-scale graph (`P2-f`) | 10 | 0.159 | 90% | 5 | 0.764 | 92% |
 
 - False alarms are very common for every model.
 - No detection result survives a Bonferroni correction for 18 tests. No 60-day model beats chance even before correction.
@@ -135,6 +136,7 @@ Tested on 6,538 out-of-sample days (2000–2025, 26 year blocks) using 9 daily W
 - **Within-year AUC:** `macro_only` beats `vix_only` by +0.092 (95% CI +0.007 to +0.189) at 20 days and +0.102 (95% CI +0.002 to +0.232) at 60 days. Pooled AUCs remain below raw VIX (0.748 and 0.684) due to multi-decade intercept drift.
 - **Episodes and false alarms:** `macro_only` detects 8/15 60-day episodes (`p = 0.008`, mean lead time 36.4 days), and `VIX + Macro (GBDT)` reduces false-alarm runs to 80% (20d) and 85% (60d), though false alarms remain high.
 - **Adding multi-scale graph features (`P2-f`, `macro_plus_graph`):** adding the 83 P2-b multi-scale graph features to `macro_only` does not help. At 20 days, pooled AUC drops from 0.668 to 0.465 (difference -0.203, 95% CI -0.376 to -0.040) and within-year AUC from 0.628 to 0.580 (difference -0.048, 95% CI -0.178 to +0.079). At 60 days, within-year AUC is 0.488 vs. 0.465 (difference +0.023, 95% CI -0.146 to +0.187), and detected episodes fall from 8/15 to 5/15 (`p = 0.761`). The 60-day overlay Sharpe falls from 0.448 to 0.310 (placebo `p = 0.606`).
+- **Multiscale model in the standard checks (`P2-e`, `P3-f`):** `macro_plus_graph` does not improve on the other P2-f models in the episode or continuous-sizing tests. In `P2-e` it detects 10/25 20-day episodes (`p = 0.159`, false-alarm runs 90%) and 5/15 60-day episodes (`p = 0.764`, false-alarm runs 92%). In `P3-f` (q75–q95 sizing, 10 bps, 1-day delay) it returns 5.70% at 20 days (Sharpe 0.299, placebo `p = 0.624`) and 5.23% at 60 days (Sharpe 0.271, `p = 0.807`). `macro_only` scores 6.58% / 0.376 (Sharpe `p = 0.297`) and 8.20% / 0.460 (`p = 0.070`), against 8.36% / 0.411 for buy-and-hold. All 19 `P2-e` checks and 3 `P3-f` checks pass for both labels.
 
 ## 5. Risk overlay (P3)
 
@@ -168,7 +170,7 @@ Evaluated over 2000–2025 with a 1-day delay, 10 bps cost, and 1,000-shift plac
 | VIX + Macro (P2-f, top 10%) | 5.7% / 0.31 / -55.9% (0.657) | 7.3% / 0.39 / -52.5% (0.191) |
 
 - **Continuous sizing (`P3-f`):** Scaling exposure linearly between the 75th and 95th rolling percentiles does not rescue graph models (`p = 0.297` at 60d; counter-cyclical `p = 0.970` at 20d) and underperforms binary 90th-percentile VIX due to earlier cash drag.
-- **Macro overlay and cost (`P2-f`, `P3-g`):** With one 1-day delay and 10 bps cost, the 60-day `vix_only` overlay beats buy-and-hold on return (8.51% vs. 8.36%) and Sharpe (0.501 vs. 0.411; placebo `p = 0.025` for Sharpe, 0.071 for return). The 60-day `macro_only` overlay has higher Sharpe than buy-and-hold (0.448 vs. 0.411) but lower return (8.21% vs. 8.36%). Its placebo `p`-values are 0.065 for Sharpe and 0.119 for return, so it does not pass at 5%. Transaction costs remove the gain: at 20 bps the `macro_only` return is 7.43% (Sharpe 0.404), and at 50 bps it is 5.14% (Sharpe 0.272). At 20 days it trails buy-and-hold even at 10 bps (7.11% vs. 8.36%). Adding VIX (`vix_plus_macro`) or using the GBDT weakens the overlay. `P2-f` now applies the 1-day delay once; the earlier table applied it twice.
+- **Macro overlay and cost (`P2-f`, `P3-g`):** With one 1-day delay and 10 bps cost, the 60-day `vix_only` overlay beats buy-and-hold on return (8.51% vs. 8.36%) and Sharpe (0.501 vs. 0.411; placebo `p = 0.025` for Sharpe, 0.071 for return). The 60-day `macro_only` overlay has higher Sharpe than buy-and-hold (0.448 vs. 0.411) but lower return (8.21% vs. 8.36%). Its placebo `p`-values are 0.065 for Sharpe and 0.119 for return, so it does not pass at 5%. Transaction costs remove the gain: at 20 bps the `macro_only` return is 7.43% (Sharpe 0.404), and at 50 bps it is 5.14% (Sharpe 0.272). At 20 days it trails buy-and-hold even at 10 bps (7.11% vs. 8.36%). Adding VIX (`vix_plus_macro`) or using the GBDT weakens the overlay. `P2-f` now applies the 1-day delay once; the earlier table applied it twice. The same continuous q75–q95 sizing (`P3-f`) on the P2-f scores gives 60-day `macro_only` 8.20% / 0.460 (Sharpe placebo `p = 0.070`) and `macro_plus_graph` 5.23% / 0.271 (`p = 0.807`); at 20 days `macro_plus_graph` returns 5.70% / 0.299 (`p = 0.624`), below buy-and-hold (Section 4.5).
 
 ## 6. Conclusions and future work
 

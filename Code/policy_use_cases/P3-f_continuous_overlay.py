@@ -4,9 +4,9 @@
 Replaces the binary 0%/100% cash switch in P3-a/P3-b with smooth, rolling
 quantile-band exposure scaling and an optional minimum trade deadband.
 
-No models are retrained. Reads saved out-of-sample predictions from P3-a or
-P3-d, evaluates net return, Sharpe, max drawdown, turnover, and runs the
-1,000-shift time-shift placebo test from P3-b.
+No models are retrained. Reads saved out-of-sample predictions from P3-a,
+P3-d or P2-f, evaluates net return, Sharpe, max drawdown, turnover, and runs
+the 1,000-shift time-shift placebo test from P3-b.
 
 Outputs go to Data/policy_use_cases/P3-f_continuous_overlay/:
   continuous_overlay_summary_{label}.csv
@@ -200,7 +200,7 @@ def main() -> None:
     parser.add_argument(
         "--input-dir",
         default="Data/policy_use_cases/P3-a_risk_overlay",
-        help="Directory with saved predictions_{label}.csv.gz (P3-a or P3-d).",
+        help="Directory with saved predictions_{label}.csv.gz (P3-a, P3-d or P2-f).",
     )
     parser.add_argument(
         "--output-dir",

@@ -3,9 +3,9 @@
 
 This is a prediction study, not a causal policy evaluation.
 
-The script uses saved P2-a and P2-d predictions. It does not retrain any model.
-It evaluates the saved alerts on the same labels and test dates as P2-a and
-P2-d.
+The script uses saved P2-a, P2-d and P2-f predictions. It does not retrain any
+model. It evaluates the saved alerts on the same labels and test dates as
+P2-a and P2-d.
 
 Definitions:
   - A crash trough is the date of minimum market wealth in the next h trading
@@ -53,8 +53,9 @@ OUT_DIR_DEFAULT = DATA_ROOT / "policy_use_cases" / "P2-e_crash_episode_metrics"
 SOURCES = {
     "p2a": DATA_ROOT / "policy_use_cases" / "P2-a_early_warning",
     "p2d": DATA_ROOT / "policy_use_cases" / "P2-d_graph_vs_vix_simple_corr",
+    "p2f": DATA_ROOT / "policy_use_cases" / "P2-f_macro_early_warning",
 }
-DEFAULT_SOURCES = "p2a,p2d"
+DEFAULT_SOURCES = "p2a,p2d,p2f"
 
 
 def load_p2a_module():
@@ -373,7 +374,7 @@ def main() -> None:
     parser.add_argument(
         "--sources",
         default=DEFAULT_SOURCES,
-        help="Comma-separated saved prediction sources: p2a,p2d",
+        help="Comma-separated saved prediction sources: p2a,p2d,p2f",
     )
     parser.add_argument(
         "--output-dir",
@@ -748,7 +749,7 @@ def main() -> None:
         f.write("-" * 70 + "\n")
         f.write(f"{sum(ok for _, ok, _ in checks)}/{len(checks)} checks passed.\n")
         f.write(
-            "Inputs: saved P2-a and P2-d predictions; no model retraining. "
+            "Inputs: saved P2-a, P2-d and P2-f predictions; no model retraining. "
             f"Horizon={LABELS[label_col]['horizon']} trading days; "
             f"label={label_col}; chance repeats={args.chance_repeats}.\n"
         )
