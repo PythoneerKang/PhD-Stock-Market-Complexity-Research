@@ -93,8 +93,8 @@ LABELS = dict(P2A.LABELS)
 LABEL_CHOICES = sorted(LABELS)
 
 # Macro and credit features used by this study (all present in
-# Data/R01-0_raw_data/macro_pit_daily.csv). Late-starting series (HY spreads,
-# 1986+, represented by Baa−10y spread) are imputed with the training-fold median inside each fit.
+# Data/R01-0_raw_data/macro_pit_daily.csv). Late-starting series (Baa-10y spread,
+# 1986+) are imputed with the training-fold median inside each fit.
 CORE_MACRO_FEATURES = [
     "baa_t10y_spread",
     "baa_t10y_spread_chg_5d",
@@ -281,7 +281,7 @@ def main() -> None:
         "--start-year",
         type=int,
         default=1984,
-        help="Optional start year (e.g., 1997 when HY OAS begins, or 1984).",
+        help="Optional start year (e.g., 1986 when the Baa/Aaa spread series begin, or 1984).",
     )
     parser.add_argument("--min-train-years", type=int, default=10)
     parser.add_argument("--threshold-quantile", type=float, default=0.90)
