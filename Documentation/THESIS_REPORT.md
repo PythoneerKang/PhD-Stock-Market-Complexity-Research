@@ -236,21 +236,7 @@ Evaluated over `2000–2025` with a 1-day delay, 10 bps cost, and 1,000-shift pl
 - A single EWMA (`one_ewma_w120`) beats `multi_window` on both correlation MAE (`-0.00114`, 95% CI `-0.00169 to -0.00047`) and minimum-variance portfolio volatility (`9.83%` vs. `10.18%`, difference `-0.350%`, 95% CI `-0.506% to -0.223%`).
 - Combining four EWMAs (`multi_ewma`) yields no statistically significant improvement over a single EWMA on either MAE (`+0.00019`, 95% CI `-0.00112 to +0.00183`) or portfolio volatility (`-0.027%`, 95% CI `-0.052% to +0.004%`).
 
-## 7. Code fixes, reruns and open issues
-
-| fixed in code | effect | status |
-|---|---|---|
-| `E3-d` used windows longer than the target | Prevented future-window leakage into cross-window features | Fixed and rerun (`E3-d`–`E3-h`) |
-| Crash labels near the end of the sample used a shortened forward window | Last 20 or 60 days now stay `NaN` instead of false negatives | Fixed and rerun (`P2` and `P3`) |
-| `P2-f` used H.15 rates on their own date, but they are published the next business day | Removed 1-day look-ahead in all macro results | Fixed and rerun (`P2-f`, `P2-e`, `P3-f`, `P3-g`) |
-
-Open, not changed:
-
-- `hy_oas` and `ig_oas` are Moody's Baa and Aaa yields minus the 10-year Treasury yield. They are not high-yield or option-adjusted spreads; describe them accordingly.
-- The 180-day leave-one-year-out buffer is shorter than the `2w` = 360 days needed to keep training and test return windows fully apart. Check E1–E5 with `--loyo-buffer-days 360`.
-- `03-0` can keep an edge for a stock with no return that day, while the density denominator excludes that stock.
-
-## 8. Conclusions and future work
+## 7. Conclusions and future work
 
 Graph structure persists predictably across scales (`E1`–`E5`), but equity correlation networks do not provide a reliable crash warning or profitable risk overlay—even with continuous position sizing (`P3-f`). Daily corporate credit and yield-curve spreads (`macro_only`) improve 20-day within-year ranking (`+0.092` AUC) and episode detection over VIX, though false-alarm runs remain high (`81%–88%`). At 10 bps cost the 60-day VIX-only overlay beats buy-and-hold on return (`8.65%` vs. `8.35%`) and Sharpe (`0.512` vs. `0.411`); the 60-day `macro_only` overlay edges out buy-and-hold at 10 bps (`8.45%` return, `0.468` Sharpe, placebo `p = 0.046`), but transaction costs remove its advantage at 20 bps or more (`P3-g`). Multi-scale graph features add no crash-warning, overlay, or correlation-forecasting value over a single EWMA (`E6`); their contribution is the cross-scale structural persistence result in Section 3.
 
@@ -270,4 +256,27 @@ If neither beats its benchmark, the defensible thesis claim is structural (scale
 
 ## To do
 
-- [ ] **1. Validate `macro_only` on an external market and ablate credit vs. Treasury spreads.** At 10 bps the 60-day `macro_only` overlay Sharpe gain (`p = 0.046`) vanishes at 20 bps (`P3-g`). Check if the signal holds on a non-US equity index.
+Before running item 1, 3, 4 or 5, commit that item's benchmark, metric and success threshold, and do not change them after seeing results. Choose models, features and hyperparameters on data before 2000 only. Report a failed test in the same detail as a passed one.
+
+- [ ] **1. Rerun E1–E5 with `--loyo-buffer-days 360`.** The 180-day leave-one-year-out buffer is shorter than the `2w` = 360 days needed to keep training and test return windows apart, so the Gini gains in Section 3 may be inflated. Update Section 3 with the new numbers.
+  - Benchmark: the same models at the 180-day buffer.
+  - Metric: LightGBM minus logistic Gini gain, with a 95% CI.
+  - Success: the gain stays positive with the CI above zero for the anchor pair and for each E3 pair. Pairs that fail are reported as not robust, and Section 3 is narrowed to the pairs that pass.
+- [ ] **2. Rename `hy_oas` and `ig_oas`.** They are Moody's Baa and Aaa yields minus the 10-year Treasury yield, not high-yield or option-adjusted spreads. Rename them in `01-b`, `P2-f` and the report. Do this before item 6.
+- [ ] **3. Count the `03-0` edge mismatch.** `03-0` can keep an edge for a stock with no return that day, while the density denominator excludes that stock. Report how many edges and days it affects.
+  - Benchmark: the same graphs with those edges removed.
+  - Metric: share of edges and of days affected; change in E5 near-threshold AP.
+  - Success: if more than 1% of edges are affected or AP moves by more than 0.01, fix it and rebuild the `03`–`05` stages and everything downstream. Otherwise list it as a limitation.
+- [ ] **4. Test volatility forecasting against VIX and HAR** (extends `P2-b`). Forecast next-20-day realized volatility from correlation at several scales.
+  - Target: log realized volatility of the market over the next 20 trading days; training labels purged as in P2.
+  - Benchmark: HAR (1-, 5- and 22-day past realized volatility) plus VIX.
+  - Metric: out-of-sample QLIKE loss, expanding window from 2000; whole-year bootstrap.
+  - Success: adding multi-scale graph features to HAR + VIX lowers QLIKE, the 97.5% CI excludes zero, and the loss is lower in at least 60% of test years.
+- [ ] **5. Test forward edge persistence against EWMA correlation** (new script, reusing E5 code). Will a top-1% edge still be one after a horizon at least as long as the window?
+  - Target: an edge in the top-1% window-180 graph at `t+180`, given the window-120 graphs at `t`.
+  - Benchmark: logistic on EWMA pair correlation at `t`, plus current edge status.
+  - Metric: Gini gain on near-threshold edges, with AP as secondary; leave-one-year-out with a 360-day buffer and whole-year bootstrap.
+  - Success: the multi-scale model beats the benchmark by at least +0.02 Gini with the 97.5% CI excluding zero.
+- [ ] **6. Optional: validate `macro_only` on a non-US equity index and ablate credit vs. Treasury spreads.** The 60-day `macro_only` overlay Sharpe gain (`p = 0.046`) vanishes at 20 bps (`P3-g`). This is a side finding, not a multi-scale one.
+
+Items 4 and 5 are two tests, so each is judged at the 2.5% level; count them with the other tests in Section 4. If neither passes, stop: the thesis claim is structural (scales share predictable structure, Section 3), not a financial use. Do not add new targets, benchmarks or features to rescue a result.
