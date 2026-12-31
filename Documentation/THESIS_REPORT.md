@@ -42,6 +42,8 @@ There is no E4 in the current code. E1–E5 use centred IQD, so none of them is 
 
 **Code:** scripts `01`–`05` in `Code/` build the data (`01-b` WRDS macro/credit, `02-0` IQD, `02-b` trailing correlation); E1–E3, E5 and E6 are in `Code/exploratory_studies/`; P2 and P3 (`P2-a`–`P2-f`, `P3-a`–`P3-g`) are in `Code/policy_use_cases/`; `pipeline_common.py` holds shared functions. Data goes to `Data/`. This report is in `Documentation/`.
 
+**Environment:** Python 3.14.3, scikit-learn 1.8.0, NumPy 2.4.4, pandas 2.2.3, SciPy 1.17.1, LightGBM 4.6.0, XGBoost 3.5.0. Results can differ in the third decimal under other library versions.
+
 ## 3. Edge persistence (E1–E5)
 
 IQD is used here only to describe structure after the fact. The E1–E3 tables do not show a source-IQD-only baseline; `E1-b` computes one (`iqd_only`), and it should be added so the gain from other features is visible.
