@@ -157,14 +157,16 @@ Tested on `6,519` (20-day) and `6,479` (60-day) out-of-sample days (`2000–2025
 
 | model | 20-day pooled / within-year AUC | 20-day episodes (of 25, p) / FA | 60-day pooled / within-year AUC | 60-day episodes (of 15, p) / FA |
 |---|---:|---:|---:|---:|
-| VIX only | 0.707 / 0.535 | 9 (0.042) / 89% | 0.548 / 0.362 | 5 (0.297) / 92% |
-| Macro only | 0.657 / 0.627 | 9 (0.031) / 81% | 0.438 / 0.448 | 7 (0.060) / 88% |
-| VIX + Macro | 0.660 / 0.611 | 9 (0.015) / 87% | 0.434 / 0.438 | 6 (0.159) / 90% |
-| VIX + Macro (GBDT) | 0.678 / 0.557 | 10 (0.028) / 80% | 0.561 / 0.476 | 7 (0.086) / 87% |
+| VIX only | 0.707 / 0.535 | 9 (0.053) / 89% | 0.548 / 0.362 | 5 (0.279) / 92% |
+| Macro only | 0.657 / 0.627 | 9 (0.031) / 81% | 0.438 / 0.448 | 7 (0.054) / 88% |
+| VIX + Macro | 0.660 / 0.611 | 9 (0.018) / 87% | 0.434 / 0.438 | 6 (0.182) / 90% |
+| VIX + Macro (GBDT) | 0.678 / 0.557 | 10 (0.018) / 80% | 0.560 / 0.471 | 7 (0.082) / 86% |
+
+Episode p-values in this section come from `P2-f`'s own 1,000-shift runs. They differ slightly from Section 4.4 (`P2-e`), because each script draws its shifts from a different random stream.
 
 - **Within-year AUC:** after removing the 1-day publication look-ahead, `macro_only` still beats `vix_only` at 20 days by `+0.092` (95% CI `+0.009 to +0.188`), while the 60-day gain (`+0.086`, 95% CI `-0.036 to +0.235`) now includes zero. Pooled AUCs remain below raw VIX (`0.748` and `0.683`) due to multi-decade intercept drift.
-- **Episodes and false alarms:** `macro_only` detects `9/25` 20-day episodes (`p = 0.031`, mean lead time `17.0` days) and `7/15` 60-day episodes (`p = 0.060`, mean lead time `39.4` days), while `VIX + Macro (GBDT)` reduces false-alarm runs to `80%` (20d) and `87%` (60d).
-- **Adding multi-scale graph features (`P2-f`, `macro_plus_graph`):** adding the 83 `P2-b` multi-scale graph features to `macro_only` hurts performance. At 20 days, pooled AUC drops from `0.657` to `0.455` (difference `-0.203`, 95% CI `-0.372 to -0.038`) and within-year AUC from `0.627` to `0.577` (difference `-0.050`, 95% CI `-0.180 to +0.077`). At 60 days, within-year AUC is `0.481` vs. `0.448` (difference `+0.033`, 95% CI `-0.115 to +0.185`), detected episodes drop from `7/15` to `4/15` (`p = 0.861`), and the 60-day overlay Sharpe falls from `0.468` to `0.273` (placebo `p = 0.809`).
+- **Episodes and false alarms:** `macro_only` detects `9/25` 20-day episodes (`p = 0.031`, mean lead time `17.0` days) and `7/15` 60-day episodes (`p = 0.054`, mean lead time `39.4` days), while `VIX + Macro (GBDT)` reduces false-alarm runs to `80%` (20d) and `86%` (60d).
+- **Adding multi-scale graph features (`P2-f`, `macro_plus_graph`):** adding the 83 `P2-b` multi-scale graph features to `macro_only` hurts performance. At 20 days, pooled AUC drops from `0.657` to `0.455` (difference `-0.203`, 95% CI `-0.372 to -0.038`) and within-year AUC from `0.627` to `0.577` (difference `-0.050`, 95% CI `-0.180 to +0.077`). At 60 days, within-year AUC is `0.481` vs. `0.448` (difference `+0.033`, 95% CI `-0.115 to +0.185`), detected episodes drop from `7/15` to `4/15` (`p = 0.868`), and the 60-day overlay Sharpe falls from `0.468` to `0.274` (placebo `p = 0.809`).
 - **Continuous sizing (`P3-f` on `P2-f` scores):** with `q75–q95` sizing, 10 bps cost, and a 1-day delay, `macro_plus_graph` returns `5.27%` at 20 days (Sharpe `0.275`, placebo `p = 0.756`) and `4.77%` at 60 days (Sharpe `0.247`, `p = 0.928`), versus `8.08%` / `0.471` (`p = 0.066`) and `8.27%` / `0.469` (`p = 0.060`) for `macro_only`, and `8.39%` / `0.412` (20d) and `8.35%` / `0.411` (60d) for buy-and-hold.
 
 ## 5. Risk overlay (P3)
