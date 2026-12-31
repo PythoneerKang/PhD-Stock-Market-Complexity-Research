@@ -55,6 +55,7 @@ def main():
     parser.add_argument("--q", type=float, default=0.01)
     parser.add_argument("--max-train-per-day", type=int, default=500)
     parser.add_argument("--random-state", type=int, default=42)
+    parser.add_argument("--loyo-buffer-days", type=int, default=180)
     parser.add_argument("--test-years", default="")
     parser.add_argument("--feature-sets", default="baseline,extended")
     parser.add_argument("--models", default="lightgbm,xgboost")
@@ -103,6 +104,7 @@ def main():
             "--horizon", "0",
             "--max-train-per-day", str(args.max_train_per_day),
             "--random-state", str(args.random_state),
+            "--loyo-buffer-days", str(args.loyo_buffer_days),
             "--feature-sets", args.feature_sets,
             "--models", args.models,
             "--n-jobs", str(args.n_jobs),

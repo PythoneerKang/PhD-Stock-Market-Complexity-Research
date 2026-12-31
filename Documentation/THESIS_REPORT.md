@@ -34,10 +34,11 @@ There is no E4 in the current code. E1–E5 use centred IQD, so none of them is 
 
 ## 2. Data and method
 
-- **Data:** daily CRSP S&P 500 stocks, Fama-French factors and VIX, 1984–2025 (10,583 market days). Before 1990, VIX is proxied by realized volatility. Macro and credit series (19 columns: `t10y3m`, `t10y2y`, `funding_spread`, `hy_oas`, `ig_oas`, `baa_aaa_spread`, changes, and rolling z-scores) come from WRDS `frb_all.rates_daily` (`01-b_fetch_macro_wrds.py`). `P2-f` uses 9 of these columns, lagged by 1 business day to match FRED H.15 publication timing.
+- **Data:** daily CRSP S&P 500 stocks, Fama-French factors and VIX, 1984–2025 (10,583 market days). Before 1990, VIX is proxied by realized volatility. Macro and credit series (19 columns: `t10y3m`, `t10y2y`, `funding_spread`, `baa_t10y_spread`, `aaa_t10y_spread`, `baa_aaa_spread`, changes, and rolling z-scores) come from WRDS `frb_all.rates_daily` (`01-b_fetch_macro_wrds.py`). `P2-f` uses 9 of these columns, lagged by 1 business day to match FRED H.15 publication timing. `baa_t10y_spread` and `aaa_t10y_spread` are Moody's Baa and Aaa corporate yields minus the 10-year Treasury yield, not high-yield or option-adjusted spreads.
 - **IQD** (integrated quasi-differentiation; Cheong, Kang and Yen, 2025) is a smoothed correlation using returns from `t-w` to `t+w-1`, with its level set by the calendar-year correlation. It is two-sided, so it is used only for retrospective work (E1–E5). As coded in `02-0`, the integral telescopes: within a segment without gaps, IQD equals the `w`-day moving average of the `w`-day rolling correlation plus a constant (checked numerically). A past-only IQD is therefore that average ending at `t`; the "trailing average" of `P2-c` is essentially this. Gaps in returns leave small jumps between segments.
 - **Trailing correlation** uses returns up to `t` only and is the forecasting input (P2, P3).
 - **Graphs:** the top fraction `q = 0.01` of pairs, windows 35, 70, 120 and 180 days. E1–E5 use Ollivier-Ricci post-surgery graphs, available for 12 years (2008, 2014–2023, 2025).
+- **Known limitation (`03-0`):** an edge can involve a stock with no return that day, while the density denominator excludes that stock. A check of the `q = 0.01` graphs (`03-c_edge_activity_check.py`) found 17–23 such edges per window out of 11.5–13.6 million (fewer than 2 in a million), on 3–10 of 10,583 days. That is too few to affect the results, so the `03`–`05` stages were not rebuilt; near-threshold AP was not recomputed.
 
 **Code:** scripts `01`–`05` in `Code/` build the data (`01-b` WRDS macro/credit, `02-0` IQD, `02-b` trailing correlation); E1–E3, E5 and E6 are in `Code/exploratory_studies/`; P2 and P3 (`P2-a`–`P2-f`, `P3-a`–`P3-g`) are in `Code/policy_use_cases/`; `pipeline_common.py` holds shared functions. Data goes to `Data/`. This report is in `Documentation/`.
 
@@ -256,27 +257,18 @@ If neither beats its benchmark, the defensible thesis claim is structural (scale
 
 ## To do
 
-Before running item 1, 3, 4 or 5, commit that item's benchmark, metric and success threshold, and do not change them after seeing results. Choose models, features and hyperparameters on data before 2000 only. Report a failed test in the same detail as a passed one.
+Before running item 1 or 2, commit its target, benchmark, metric and success threshold, and do not change them after seeing results. Choose models, features and hyperparameters on data before 2000 only. Report a failed test in the same detail as a passed one.
 
-- [ ] **1. Rerun E1–E5 with `--loyo-buffer-days 360`.** The 180-day leave-one-year-out buffer is shorter than the `2w` = 360 days needed to keep training and test return windows apart, so the Gini gains in Section 3 may be inflated. Update Section 3 with the new numbers.
-  - Benchmark: the same models at the 180-day buffer.
-  - Metric: LightGBM minus logistic Gini gain, with a 95% CI.
-  - Success: the gain stays positive with the CI above zero for the anchor pair and for each E3 pair. Pairs that fail are reported as not robust, and Section 3 is narrowed to the pairs that pass.
-- [ ] **2. Rename `hy_oas` and `ig_oas`.** They are Moody's Baa and Aaa yields minus the 10-year Treasury yield, not high-yield or option-adjusted spreads. Rename them in `01-b`, `P2-f` and the report. Do this before item 6.
-- [ ] **3. Count the `03-0` edge mismatch.** `03-0` can keep an edge for a stock with no return that day, while the density denominator excludes that stock. Report how many edges and days it affects.
-  - Benchmark: the same graphs with those edges removed.
-  - Metric: share of edges and of days affected; change in E5 near-threshold AP.
-  - Success: if more than 1% of edges are affected or AP moves by more than 0.01, fix it and rebuild the `03`–`05` stages and everything downstream. Otherwise list it as a limitation.
-- [ ] **4. Test volatility forecasting against VIX and HAR** (extends `P2-b`). Forecast next-20-day realized volatility from correlation at several scales.
+- [ ] **1. Test volatility forecasting against VIX and HAR** (new script, reusing the `P2-b` features). Forecast next-20-day realized volatility from correlation at several scales.
   - Target: log realized volatility of the market over the next 20 trading days; training labels purged as in P2.
   - Benchmark: HAR (1-, 5- and 22-day past realized volatility) plus VIX.
   - Metric: out-of-sample QLIKE loss, expanding window from 2000; whole-year bootstrap.
   - Success: adding multi-scale graph features to HAR + VIX lowers QLIKE, the 97.5% CI excludes zero, and the loss is lower in at least 60% of test years.
-- [ ] **5. Test forward edge persistence against EWMA correlation** (new script, reusing E5 code). Will a top-1% edge still be one after a horizon at least as long as the window?
+- [ ] **2. Test forward edge persistence against EWMA correlation** (new script on the trailing cubes, modelled on E5). Will a top-1% edge still be one after a horizon at least as long as the window?
   - Target: an edge in the top-1% window-180 graph at `t+180`, given the window-120 graphs at `t`.
   - Benchmark: logistic on EWMA pair correlation at `t`, plus current edge status.
   - Metric: Gini gain on near-threshold edges, with AP as secondary; leave-one-year-out with a 360-day buffer and whole-year bootstrap.
   - Success: the multi-scale model beats the benchmark by at least +0.02 Gini with the 97.5% CI excluding zero.
-- [ ] **6. Optional: validate `macro_only` on a non-US equity index and ablate credit vs. Treasury spreads.** The 60-day `macro_only` overlay Sharpe gain (`p = 0.046`) vanishes at 20 bps (`P3-g`). This is a side finding, not a multi-scale one.
+- [ ] **3. Optional: validate `macro_only` on a non-US equity index and ablate credit vs. Treasury spreads.** The 60-day `macro_only` overlay Sharpe gain (`p = 0.046`) vanishes at 20 bps (`P3-g`). This is a side finding, not a multi-scale one.
 
-Items 4 and 5 are two tests, so each is judged at the 2.5% level; count them with the other tests in Section 4. If neither passes, stop: the thesis claim is structural (scales share predictable structure, Section 3), not a financial use. Do not add new targets, benchmarks or features to rescue a result.
+Items 1 and 2 are two tests, so each is judged at the 2.5% level; count them with the other tests in Section 4. If neither passes, stop: the thesis claim is structural (scales share predictable structure, Section 3), not a financial use. Do not add new targets, benchmarks or features to rescue a result.

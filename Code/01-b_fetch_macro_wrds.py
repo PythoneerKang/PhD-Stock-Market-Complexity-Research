@@ -151,11 +151,11 @@ def build_aligned_panel(
             frb["funding_spread"] = frb[c_dff] - frb[c_3m]
             keep_frb.append("funding_spread")
         if c_baa and c_10y:
-            frb["hy_oas"] = frb[c_baa] - frb[c_10y]
-            keep_frb.append("hy_oas")
+            frb["baa_t10y_spread"] = frb[c_baa] - frb[c_10y]
+            keep_frb.append("baa_t10y_spread")
         if c_aaa and c_10y:
-            frb["ig_oas"] = frb[c_aaa] - frb[c_10y]
-            keep_frb.append("ig_oas")
+            frb["aaa_t10y_spread"] = frb[c_aaa] - frb[c_10y]
+            keep_frb.append("aaa_t10y_spread")
         if c_baa and c_aaa:
             frb["baa_aaa_spread"] = frb[c_baa] - frb[c_aaa]
             keep_frb.append("baa_aaa_spread")
@@ -192,7 +192,7 @@ def build_aligned_panel(
         else:
             print(f"  [warn] No VIX3M/VXV column in Cboe table. Columns: {list(cb.columns)}")
 
-    for col in ("hy_oas", "ig_oas", "baa_aaa_spread"):
+    for col in ("baa_t10y_spread", "aaa_t10y_spread", "baa_aaa_spread"):
         if col in panel.columns:
             s = panel[col]
             panel[f"{col}_chg_5d"] = s.diff(5)
@@ -200,10 +200,10 @@ def build_aligned_panel(
             roll = s.rolling(252, min_periods=60)
             panel[f"{col}_z252"] = (s - roll.mean()) / roll.std().replace(0.0, np.nan)
 
-    if "hy_oas_z252" in panel.columns and "vix" in panel.columns:
+    if "baa_t10y_spread_z252" in panel.columns and "vix" in panel.columns:
         vroll = panel["vix"].rolling(252, min_periods=60)
         vix_z = (panel["vix"] - vroll.mean()) / vroll.std().replace(0.0, np.nan)
-        panel["hy_minus_vix_z252"] = panel["hy_oas_z252"] - vix_z
+        panel["baa_minus_vix_z252"] = panel["baa_t10y_spread_z252"] - vix_z
 
     if "vix" in panel.columns and "vix3m" in panel.columns:
         panel["vix_term_ratio"] = panel["vix"] / panel["vix3m"].replace(0.0, np.nan)

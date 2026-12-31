@@ -56,6 +56,7 @@ def main():
     parser.add_argument("--max-train-per-day", type=int, default=500)
     parser.add_argument("--logreg-max-iter", type=int, default=150)
     parser.add_argument("--random-state", type=int, default=42)
+    parser.add_argument("--loyo-buffer-days", type=int, default=180)
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
 
@@ -82,6 +83,7 @@ def main():
             "--max-train-per-day", str(args.max_train_per_day),
             "--logreg-max-iter", str(args.logreg_max_iter),
             "--random-state", str(args.random_state),
+            "--loyo-buffer-days", str(args.loyo_buffer_days),
             "--tasks", "persistence",
             "--models", "logistic",
             "--feature-sets", "all,iqd_only",

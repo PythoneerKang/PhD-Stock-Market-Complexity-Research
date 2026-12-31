@@ -94,14 +94,14 @@ LABEL_CHOICES = sorted(LABELS)
 
 # Macro and credit features used by this study (all present in
 # Data/R01-0_raw_data/macro_pit_daily.csv). Late-starting series (HY spreads,
-# 1986+) are imputed with the training-fold median inside each fit.
+# 1986+, represented by Baa−10y spread) are imputed with the training-fold median inside each fit.
 CORE_MACRO_FEATURES = [
-    "hy_oas",
-    "hy_oas_chg_5d",
-    "hy_oas_chg_20d",
-    "hy_oas_z252",
-    "hy_minus_vix_z252",
-    "ig_oas_chg_20d",
+    "baa_t10y_spread",
+    "baa_t10y_spread_chg_5d",
+    "baa_t10y_spread_chg_20d",
+    "baa_t10y_spread_z252",
+    "baa_minus_vix_z252",
+    "aaa_t10y_spread_chg_20d",
     "t10y3m",
     "t10y3m_chg_20d",
     "t10y2y",
