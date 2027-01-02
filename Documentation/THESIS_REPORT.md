@@ -7,7 +7,7 @@
 - **Edge persistence (retrospective, E1–E5).** After removing longer-window leakage from `E3-d`, tree models still predict same-day cross-scale persistence substantially better than logistic regression across all tested window pairs (Section 3). This is structural persistence rather than a forward forecast.
 - **Forecasting test (E6, CRSP 1987–2025).** On 150 CRSP S&P 500 stocks (1,930 evaluation dates, 1988–2025), a blend of four equal-weighted windows beats a single equal-weighted window (`0.20776` vs. `0.20928` MAE), but does not beat a single exponentially weighted (EWMA) correlation (`0.20662` MAE, `9.83%` min-variance portfolio volatility vs. `10.18%`). Past-only IQD is never the best standalone forecaster.
 - **Regulatory use (P2).** Graph features, single- or multi-scale, do not improve crash early warning. After enforcing the 1-day FRED H.15 publication lag, daily credit and yield-curve spreads (`macro_only`) beat VIX on 20-day within-year AUC (`+0.092`, 95% CI `+0.009 to +0.188`), though 60-day within-year AUC gains cross zero (`+0.086`, 95% CI `-0.036 to +0.235`) and false-alarm runs remain high (`81%–88%`).
-- **Business use (P3).** No graph or tree overlay beats buy-and-hold on return. At 10 bps cost with a 1-day delay, the 60-day `vix_only` overlay edges out buy-and-hold on return (`8.52%` vs. `8.35%`) and Sharpe (`0.503` vs. `0.411`; placebo `p = 0.031`), while `macro_only` (`8.45%` return, `0.468` Sharpe, `p = 0.046`) loses its Sharpe advantage at 20 bps or higher (`P3-g`).
+- **Business use (P3).** No graph or tree overlay beats buy-and-hold on return. At 10 bps cost with a 1-day delay, the 60-day `vix_only` overlay edges out buy-and-hold on return (`8.65%` vs. `8.35%`) and Sharpe (`0.512` vs. `0.411`; placebo `p = 0.031`), while `macro_only` (`8.45%` return, `0.468` Sharpe, `p = 0.046`) loses its Sharpe advantage at 20 bps or higher (`P3-g`).
 - **Policy limit.** The data support prediction and simulation, not causal intervention: there are no holdings, leverage, margin-loan, order-book or funding data.
 
 ### 1.1 Use cases
@@ -192,6 +192,7 @@ The overlay moves to cash when the crash score is in the top 10% of the previous
 
 - No tree overlay in `P3-a` passes the time-shift placebo test (1,000 shifts; `p = 0.318` to `0.990`).
 - The graph-only `P3-d` overlay does better than the full model, but still trails both buy-and-hold and `vix_only` on return and Sharpe.
+- The `VIX, 60-day` row above comes from the `P3-a` pipeline. Section 5.1 refits the same VIX-only logistic model inside `P2-f`, with its own code path and training panel, and gets `8.65%` / `0.512` for 60 days. The two runs differ slightly, and Sections 1, 5.1 and 7 quote the `P2-f` rerun.
 
 ### 5.1 Continuous sizing, macro overlays and cost (P3-f, P2-f, P3-g)
 
