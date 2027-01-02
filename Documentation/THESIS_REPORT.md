@@ -46,7 +46,7 @@ There is no E4 in the current code. E1–E5 use centred IQD, so none of them is 
 
 ## 3. Edge persistence (E1–E5)
 
-IQD is used here only to describe structure after the fact. The E1–E3 tables do not show a source-IQD-only baseline; `E1-b` computes one (`iqd_only`), and it should be added so the gain from other features is visible.
+IQD is used here only to describe structure after the fact. Tables 3.1 and 3.2 include a source-IQD-only logistic baseline, so the gain from the other features is visible.
 
 **Task:** for an edge in the source-window graph on day `t`, predict whether it is also an edge in the target-window graph on day `t`. Target-window features and windows longer than the target are excluded. Validation is leave-one-year-out with a 360-trading-day buffer.
 
@@ -57,6 +57,7 @@ IQD is used here only to describe structure after the fact. The E1–E3 tables d
 | model | AP | Gini | Brier |
 |---|---:|---:|---:|
 | Prevalence null | 0.882 | 0.000 | 0.104 |
+| Source IQD only, logistic | 0.976 | 0.732 | 0.081 |
 | Logistic, 37 features | 0.979 | 0.781 | 0.075 |
 | Logistic, 68 features | 0.982 | 0.816 | 0.071 |
 | LightGBM, 68 features | 0.988 | 0.857 | 0.064 |
@@ -69,18 +70,18 @@ IQD is used here only to describe structure after the fact. The E1–E3 tables d
 
 `E3-d` through `E3-h` were rerun with `--overwrite` after restricting cross-window features strictly to non-target windows shorter than `target_w`:
 
-| pair | prevalence | logistic Gini | LightGBM Gini | LightGBM gain (95% CI) | XGBoost Gini | XGBoost gain |
-|---|---:|---:|---:|---|---:|---:|
-| 35→70 | 0.696 | 0.688 | 0.801 | +0.113 (+0.100, +0.121) | 0.803 | +0.115 |
-| 35→120 | 0.598 | 0.837 | 0.900 | +0.063 (+0.058, +0.080) | 0.898 | +0.061 |
-| 70→120 | 0.816 | 0.703 | 0.818 | +0.115 (+0.069, +0.133) | 0.815 | +0.113 |
-| 70→180 | 0.753 | 0.847 | 0.916 | +0.069 (+0.062, +0.080) | 0.916 | +0.069 |
-| 120→180 (anchor) | 0.887 | 0.781 | 0.857 | +0.076 (+0.064, +0.092) | 0.857 | +0.077 |
+| pair | prevalence | IQD-only Gini | logistic Gini | LightGBM Gini | LightGBM gain (95% CI) | XGBoost Gini | XGBoost gain |
+|---|---:|---:|---:|---:|---|---:|---:|
+| 35→70 | 0.696 | 0.561 | 0.688 | 0.801 | +0.113 (+0.100, +0.121) | 0.803 | +0.115 |
+| 35→120 | 0.598 | 0.538 | 0.837 | 0.900 | +0.063 (+0.058, +0.080) | 0.898 | +0.061 |
+| 70→120 | 0.816 | 0.662 | 0.703 | 0.818 | +0.115 (+0.069, +0.133) | 0.815 | +0.113 |
+| 70→180 | 0.753 | 0.614 | 0.847 | 0.916 | +0.069 (+0.062, +0.080) | 0.916 | +0.069 |
+| 120→180 (anchor) | 0.887 | 0.732 | 0.781 | 0.857 | +0.076 (+0.064, +0.092) | 0.857 | +0.077 |
 
 - Every 95% month-block bootstrap interval for Gini and Average Precision gain over `all_logistic` excludes zero after the fix.
 - For Brier score, every forward pair interval excludes zero except `35→120` (`-0.0048`, 95% CI `-0.0153 to +0.0002`) and `70→180` (`-0.0030`, 95% CI `-0.0078 to +0.0027`).
 - Reverse pairs (`180→120`, `120→70`, `70→35`) were not part of the default `E3-d`–`E3-h` rerun set; if cited in the thesis, rerun `120→70` and `70→35` with `--allow-any-direction` so their cross-window exclusion matches.
-- The leading TreeSHAP family differs by pair (source topology or cross-window state), but the pairs have different cross windows available, so this is not evidence of different mechanisms.
+- The leading TreeSHAP family (from the 180-day models) differs by pair (source topology or cross-window state), but the pairs have different cross windows available, so this is not evidence of different mechanisms.
 
 ### 3.3 All pairs, 120→180 (E5, pilot)
 

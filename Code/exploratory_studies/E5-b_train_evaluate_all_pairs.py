@@ -743,7 +743,7 @@ def main():
         "",
         "- `mean_null` is the weighted training-fold mean label rate; `all_edge_null` is constant 1.",
         "- Pairwise bootstrap resamples whole calendar-month blocks within each year, then macro-averages.",
-        "- Leave-one-year-out folds drop a 180-trading-day buffer around the test year.",
+        f"- Leave-one-year-out folds drop a {args.loyo_buffer_days}-trading-day buffer around the test year.",
         "- Metrics are weighted; raw unweighted sample rates are not population rates.",
         "",
     ]
