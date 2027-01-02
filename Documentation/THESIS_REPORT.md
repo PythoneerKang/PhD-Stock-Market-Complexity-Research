@@ -7,6 +7,7 @@
 - **Edge persistence (retrospective, E1–E5).** After removing longer-window leakage from `E3-d`, tree models still predict same-day cross-scale persistence substantially better than logistic regression across all tested window pairs (Section 3). This is structural persistence rather than a forward forecast.
 - **Forecasting test (E6, CRSP 1987–2025).** On 150 CRSP S&P 500 stocks (1,930 evaluation dates, 1988–2025), a blend of four equal-weighted windows beats a single equal-weighted window (`0.20776` vs. `0.20928` MAE), but does not beat a single exponentially weighted (EWMA) correlation (`0.20662` MAE, `9.83%` min-variance portfolio volatility vs. `10.18%`). Past-only IQD is never the best standalone forecaster.
 - **Regulatory use (P2).** Graph features, single- or multi-scale, do not improve crash early warning. After enforcing the 1-day FRED H.15 publication lag, daily credit and yield-curve spreads (`macro_only`) beat VIX on 20-day within-year AUC (`+0.092`, 95% CI `+0.009 to +0.188`), though 60-day within-year AUC gains cross zero (`+0.086`, 95% CI `-0.036 to +0.235`) and false-alarm runs remain high (`81%–88%`).
+- **Volatility forecast (P2-g).** Adding the 83 multi-scale graph features to a HAR + VIX model raises out-of-sample 20-day QLIKE loss (`0.497` vs. `0.385`). The pre-specified pass rule is not met on any of its three criteria (Section 7).
 - **Business use (P3).** No graph or tree overlay beats buy-and-hold on return. At 10 bps cost with a 1-day delay, the 60-day `vix_only` overlay edges out buy-and-hold on return (`8.65%` vs. `8.35%`) and Sharpe (`0.512` vs. `0.411`; placebo `p = 0.031`), while `macro_only` (`8.45%` return, `0.468` Sharpe, `p = 0.046`) loses its Sharpe advantage at 20 bps or higher (`P3-g`).
 - **Policy limit.** The data support prediction and simulation, not causal intervention: there are no holdings, leverage, margin-loan, order-book or funding data.
 
@@ -14,7 +15,7 @@
 
 | | intended user and decision | success criterion | evidence for multi-scale |
 |---|---|---|---|
-| **P2: regulatory** (avoid excessive volatility) | A supervisor decides when to raise scrutiny or buffers ahead of a market fall | Detects falls earlier than VIX at a tolerable false-alarm rate | None. P2 as built predicts large drawdowns, not volatility |
+| **P2: regulatory** (avoid excessive volatility) | A supervisor decides when to raise scrutiny or buffers ahead of a market fall | Detects falls earlier than VIX at a tolerable false-alarm rate | None. P2 as built predicts large drawdowns; the separate volatility test (`P2-g`) also fails (Section 7) |
 | **P3: business** (make money) | An investor decides when to move from equity to cash | Beats buy-and-hold and a VIX rule after costs, and passes a placebo test | None |
 | **Candidate: risk management** (E6) | A risk desk forecasts correlations to build lower-risk portfolios | Lower forecast error and portfolio volatility than EWMA | Not met on CRSP (`1987–2025`) |
 
@@ -28,6 +29,7 @@
 | **E5** | Does it hold over all stock pairs, not only source-window edges (pilot)? | retrospective | Robustness to candidate selection |
 | **E6** | Using past data only, do IQD or multiple windows forecast correlation better than simple estimators? | forecast | Whether a business use is plausible |
 | **P2** | Do graph or macro features warn of crashes better than VIX? | forecast | Regulatory use |
+| **P2-g** | Do multi-scale graph features improve 20-day volatility forecasts over HAR + VIX? | forecast | Regulatory use (volatility) |
 | **P3** | Does acting on those scores make money? | backtest | Business use |
 
 There is no E4 in the current code. E1–E5 use centred IQD, so none of them is evidence for a trading or warning use.
@@ -245,9 +247,33 @@ Evaluated over `2000–2025` with a 1-day delay, 10 bps cost, and 1,000-shift pl
 - A single EWMA (`one_ewma_w120`) beats `multi_window` on both correlation MAE (`-0.00114`, 95% CI `-0.00169 to -0.00047`) and minimum-variance portfolio volatility (`9.83%` vs. `10.18%`, difference `-0.350%`, 95% CI `-0.506% to -0.223%`).
 - Combining four EWMAs (`multi_ewma`) yields no statistically significant improvement over a single EWMA on either MAE (`+0.00019`, 95% CI `-0.00112 to +0.00183`) or portfolio volatility (`-0.027%`, 95% CI `-0.052% to +0.004%`).
 
-## 7. Conclusions and future work
+## 7. Volatility forecast test (P2-g)
 
-Graph structure persists predictably across scales (`E1`–`E5`), but equity correlation networks do not provide a reliable crash warning or profitable risk overlay—even with continuous position sizing (`P3-f`). Daily corporate credit and yield-curve spreads (`macro_only`) improve 20-day within-year ranking (`+0.092` AUC) and episode detection over VIX, though false-alarm runs remain high (`81%–88%`). At 10 bps cost the 60-day VIX-only overlay beats buy-and-hold on return (`8.65%` vs. `8.35%`) and Sharpe (`0.512` vs. `0.411`); the 60-day `macro_only` overlay edges out buy-and-hold at 10 bps (`8.45%` return, `0.468` Sharpe, placebo `p = 0.046`), but transaction costs remove its advantage at 20 bps or more (`P3-g`). Multi-scale graph features add no crash-warning, overlay, or correlation-forecasting value over a single EWMA (`E6`); their contribution is the cross-scale structural persistence result in Section 3.
+**Use case:** regulatory, avoiding excessive volatility (Section 1.1). The crash labels in P2 do not test this, so this is a direct test: do multi-scale correlation graphs improve next-20-day volatility forecasts beyond what VIX and a HAR model already give?
+
+**Design (fixed in advance, tag `prespec-items-1-2`).** Target: log realized variance of the market over days `t+1` to `t+20`, from daily squared returns. Benchmark: HAR (1-, 5- and 22-day past realized variance) plus log VIX. Graph model: the benchmark plus the 83 multi-scale graph features that `P2-f` uses. Ridge regression (penalty `1.0`, no tuning), refit every year, test years `2000–2025` (`6,519` days), training labels purged for the 20-day overlap. Loss: QLIKE on the variance forecast `exp(prediction)`. Interval: whole-year bootstrap, 1,000 resamples, 97.5% CI.
+
+| model | mean QLIKE (lower is better) | MSE of log variance | features |
+|---|---|---|---|
+| HAR only | 0.393 | 0.522 | 3 |
+| VIX only | 0.409 | 0.462 | 1 |
+| HAR + VIX (benchmark) | 0.385 | 0.449 | 4 |
+| HAR + VIX + graph features (4 + 83) | 0.497 | 0.641 | 87 |
+
+| pass criterion | result | met |
+|---|---|---|
+| Mean QLIKE gain of the graph model is positive | `-0.112` | fail |
+| 97.5% CI lower bound above zero | `-0.279` to `+0.022` | fail |
+| Graph model better in at least 60% of test years | `12` of `26` years (`46%`) | fail |
+
+- **The pre-specified test does not pass.** The graph model does worse than the benchmark on average, and it wins in fewer than half the years. By the stopping rule, the model, penalty and features are not changed to rescue the result.
+- **The benchmark is not a weak one.** HAR + VIX has the lowest QLIKE of the three reference models, and beats HAR-only in `15` and VIX-only in `17` of `26` years.
+- **The shortfall sits in a few stress years (after the fact; not part of the verdict).** The three worst years, `2020`, `2002`, `2008`, account for `71%` of the summed yearly shortfalls. Without them the mean yearly difference is `-0.0024`, and the median year is `-0.016`. A plausible but untested reason is that a linear model on 83 correlated features extrapolates badly when market stress pushes the features outside their training range.
+- **Implementation note.** VIX starts in 1990, so all models train from 1990. That still gives 10 training years before the first test year (2000). All seven run checks passed, and the script was run once (commit `c9db5ac`).
+
+## 8. Conclusions and future work
+
+Graph structure persists predictably across scales (`E1`–`E5`), but equity correlation networks do not provide a reliable crash warning or profitable risk overlay—even with continuous position sizing (`P3-f`). Daily corporate credit and yield-curve spreads (`macro_only`) improve 20-day within-year ranking (`+0.092` AUC) and episode detection over VIX, though false-alarm runs remain high (`81%–88%`). At 10 bps cost the 60-day VIX-only overlay beats buy-and-hold on return (`8.65%` vs. `8.35%`) and Sharpe (`0.512` vs. `0.411`); the 60-day `macro_only` overlay edges out buy-and-hold at 10 bps (`8.45%` return, `0.468` Sharpe, placebo `p = 0.046`), but transaction costs remove its advantage at 20 bps or more (`P3-g`). Multi-scale graph features add no crash-warning, overlay, or correlation-forecasting value over a single EWMA (`E6`); their contribution is the cross-scale structural persistence result in Section 3. The pre-specified volatility test (`P2-g`) also failed: adding them to HAR + VIX raised QLIKE loss (`0.497` vs. `0.385`; Section 7).
 
 - Test `macro_only` on data not used so far, such as a non-US market, to check multiple-testing robustness.
 - Run feature ablations on `macro_only` (corporate credit spreads vs. Treasury curve).
@@ -256,31 +282,17 @@ Graph structure persists predictably across scales (`E1`–`E5`), but equity cor
 - Complete E5 without negative sampling.
 - Causal policy work needs holdings, leverage and liquidity data.
 
-The crash tests (`P2-b`, `P2-e`, `P2-f`, `P3-f`) show no gain from graph features, and `E6` on full CRSP shows no gain over EWMA from multiple windows. Candidates for a multi-scale use case that are still untested:
+The crash tests (`P2-b`, `P2-e`, `P2-f`, `P3-f`) show no gain from graph features, and `E6` on full CRSP shows no gain over EWMA from multiple windows. Of the two candidates for a multi-scale use case, one is still untested:
 
 - **Forward edge persistence.** Will a top-1% edge still be one after a horizon at least as long as the window? Shorter horizons are mostly mechanical because the windows overlap. The benchmark must be EWMA correlation alone.
-- **Volatility forecasting.** Forecast next-20-day realized volatility from correlation at several scales. This matches the "excessive volatility" purpose of P2 better than crash labels. The benchmarks must be VIX and a HAR model.
 
-If neither beats its benchmark, the defensible thesis claim is structural (scales share predictable structure), not a financial use.
+The volatility candidate (`P2-g`, Section 7) did not beat its benchmark. If forward edge persistence also fails, the defensible thesis claim is structural (scales share predictable structure), not a financial use.
 
 ## To do
 
-Before running item 1 or 2, commit its target, benchmark, metric and success threshold, and do not change them after seeing results. Choose models, features and hyperparameters on data before 2000 only. Report a failed test in the same detail as a passed one.
+Before running item 1, commit its target, benchmark, metric and success threshold, and do not change them after seeing results. Choose models, features and hyperparameters on data before 2000 only. Report a failed test in the same detail as a passed one.
 
-- [ ] **1. Test volatility forecasting against VIX and HAR** (new script, reusing the `P2-b` features). Forecast next-20-day realized volatility from correlation at several scales.
-  - Target: log realized volatility of the market over the next 20 trading days; training labels purged as in P2.
-  - Benchmark: HAR (1-, 5- and 22-day past realized volatility) plus VIX.
-  - Metric: out-of-sample QLIKE loss, expanding window from 2000; whole-year bootstrap.
-  - Success: adding multi-scale graph features to HAR + VIX lowers QLIKE, the 97.5% CI excludes zero, and the loss is lower in at least 60% of test years.
-  - Fixed choices:
-    - Data: market return and VIX from `P2-a.load_market()`. Daily squared market return is the variance measure (no intraday data).
-    - HAR regressors: log of (1-day squared return, 5-day mean, 22-day mean) + 1e-8. The benchmark adds log VIX.
-    - Target: log of (mean squared return over days t+1 to t+20) + 1e-8.
-    - Models: ridge regression on standardised features, penalty fixed at 1.0, no tuning. Graph model = benchmark + the multi-scale features that `P2-f` uses for `macro_plus_graph`.
-    - Forecast variance = exp(prediction). QLIKE = y/ŷ − log(y/ŷ) − 1, with y the realized variance. Same conversion for both models.
-    - Fit: expanding window from 1984, refit once per test year, test years 2000–2025, training labels purged for the 20-day overlap.
-    - Interval: whole-year bootstrap, 1,000 reps, seed 42. The 97.5% CI is the 1.25th to 98.75th percentile of the mean QLIKE difference (benchmark minus graph model).
-- [ ] **2. Test forward edge persistence against EWMA correlation** (new script on the trailing cubes, modelled on E5). Will a top-1% edge still be one after a horizon at least as long as the window?
+- [ ] **1. Test forward edge persistence against EWMA correlation** (new script on the trailing cubes, modelled on E5). Will a top-1% edge still be one after a horizon at least as long as the window?
   - Target: an edge in the top-1% window-180 graph at `t+180`, given the window-120 graphs at `t`.
   - Benchmark: logistic on EWMA pair correlation at `t`, plus current edge status.
   - Metric: Gini gain on near-threshold edges, with AP as secondary; leave-one-year-out with a 360-day buffer and whole-year bootstrap.
@@ -292,6 +304,6 @@ Before running item 1 or 2, commit its target, benchmark, metric and success thr
     - Benchmark: logistic regression (max_iter 150, as in `E1-b`) on EWMA pair correlation, its within-day rank, and whether the pair is a top-1% window-180 edge at `t`. EWMA half-life chosen from {30, 60, 120} days by log-loss in leave-one-year-out on 1984–1999 only, then fixed.
     - Multi-scale model: LightGBM with the `E3-e` defaults (250 trees, learning rate 0.05, 31 leaves, min child 50, subsample 0.8, colsample 0.8, lambda 5), no tuning. Features: pair correlation, within-day rank and top-1% flag at each of the four windows, plus the benchmark features.
     - Evaluation: leave-one-year-out over 1984–2025 with a 360-trading-day buffer, which covers the 180-day label horizon. Gini = 2·AUC − 1. Whole-year bootstrap, 1,000 reps, seed 42, 97.5% CI.
-- [ ] **3. Optional: validate `macro_only` on a non-US equity index and ablate credit vs. Treasury spreads.** The 60-day `macro_only` overlay Sharpe gain (`p = 0.046`) vanishes at 20 bps (`P3-g`). This is a side finding, not a multi-scale one.
+- [ ] **2. Optional: validate `macro_only` on a non-US equity index and ablate credit vs. Treasury spreads.** The 60-day `macro_only` overlay Sharpe gain (`p = 0.046`) vanishes at 20 bps (`P3-g`). This is a side finding, not a multi-scale one.
 
-Items 1 and 2 are two tests, so each is judged at the 2.5% level; count them with the other tests in Section 4. If neither passes, stop: the thesis claim is structural (scales share predictable structure, Section 3), not a financial use. Do not add new targets, benchmarks or features to rescue a result.
+Item 1 is the second of two pre-specified tests (the first, volatility, did not pass; Section 7), so it is judged at the 2.5% level; count both with the other tests in Section 4. If it does not pass, stop: the thesis claim is structural (scales share predictable structure, Section 3), not a financial use. Do not add new targets, benchmarks or features to rescue a result.
