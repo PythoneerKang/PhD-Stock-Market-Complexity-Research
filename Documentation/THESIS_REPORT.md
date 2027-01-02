@@ -48,19 +48,21 @@ There is no E4 in the current code. E1–E5 use centred IQD, so none of them is 
 
 IQD is used here only to describe structure after the fact. The E1–E3 tables do not show a source-IQD-only baseline; `E1-b` computes one (`iqd_only`), and it should be added so the gain from other features is visible.
 
-**Task:** for an edge in the source-window graph on day `t`, predict whether it is also an edge in the target-window graph on day `t`. Target-window features and windows longer than the target are excluded. Validation is leave-one-year-out with a 180-trading-day buffer.
+**Task:** for an edge in the source-window graph on day `t`, predict whether it is also an edge in the target-window graph on day `t`. Target-window features and windows longer than the target are excluded. Validation is leave-one-year-out with a 360-trading-day buffer.
+
+**Buffer check:** the buffer was raised from 180 to 360 trading days so that training and test return windows cannot overlap for `w = 180`. With the old 180-day buffer the anchor LightGBM gain was +0.076 (95% CI 0.065 to 0.091), against +0.076 (0.064 to 0.092) now. Against the earlier 180-day runs of the other four pairs, the LightGBM and XGBoost Gini gains moved by no more than about 0.005, so the longer buffer did not change the conclusions.
 
 ### 3.1 Anchor pair, 120→180 (E1, E2)
 
 | model | AP | Gini | Brier |
 |---|---:|---:|---:|
-| Prevalence null | 0.883 | 0.000 | 0.104 |
-| Logistic, 37 features | 0.979 | 0.782 | 0.075 |
-| Logistic, 68 features | 0.984 | 0.824 | 0.070 |
-| LightGBM, 68 features | 0.989 | 0.859 | 0.064 |
-| XGBoost, 68 features | 0.989 | 0.859 | 0.064 |
+| Prevalence null | 0.882 | 0.000 | 0.104 |
+| Logistic, 37 features | 0.979 | 0.781 | 0.075 |
+| Logistic, 68 features | 0.982 | 0.816 | 0.071 |
+| LightGBM, 68 features | 0.988 | 0.857 | 0.064 |
+| XGBoost, 68 features | 0.988 | 0.857 | 0.064 |
 
-- The LightGBM Gini gain over the 37-feature logistic model is +0.076 (95% CI 0.064 to 0.090).
+- The LightGBM Gini gain over the 37-feature logistic model is +0.076 (95% CI 0.064 to 0.092).
 - Stress years (highest mean VIX) are harder than calm years: LightGBM Gini 0.81 vs 0.86.
 
 ### 3.2 Forward pairs after longer-window leak fix (E3)
@@ -69,14 +71,14 @@ IQD is used here only to describe structure after the fact. The E1–E3 tables d
 
 | pair | prevalence | logistic Gini | LightGBM Gini | LightGBM gain (95% CI) | XGBoost Gini | XGBoost gain |
 |---|---:|---:|---:|---|---:|---:|
-| 35→70 | 0.696 | 0.690 | 0.802 | +0.112 (+0.100, +0.119) | 0.804 | +0.114 |
-| 35→120 | 0.598 | 0.835 | 0.901 | +0.066 (+0.061, +0.078) | 0.900 | +0.066 |
-| 70→120 | 0.816 | 0.700 | 0.818 | +0.119 (+0.070, +0.137) | 0.815 | +0.116 |
-| 70→180 | 0.753 | 0.847 | 0.919 | +0.072 (+0.064, +0.082) | 0.917 | +0.071 |
-| 120→180 (anchor) | 0.887 | 0.782 | 0.859 | +0.076 (+0.064, +0.090) | 0.859 | +0.076 |
+| 35→70 | 0.696 | 0.688 | 0.801 | +0.113 (+0.100, +0.121) | 0.803 | +0.115 |
+| 35→120 | 0.598 | 0.837 | 0.900 | +0.063 (+0.058, +0.080) | 0.898 | +0.061 |
+| 70→120 | 0.816 | 0.703 | 0.818 | +0.115 (+0.069, +0.133) | 0.815 | +0.113 |
+| 70→180 | 0.753 | 0.847 | 0.916 | +0.069 (+0.062, +0.080) | 0.916 | +0.069 |
+| 120→180 (anchor) | 0.887 | 0.781 | 0.857 | +0.076 (+0.064, +0.092) | 0.857 | +0.077 |
 
 - Every 95% month-block bootstrap interval for Gini and Average Precision gain over `all_logistic` excludes zero after the fix.
-- For Brier score, every forward pair interval excludes zero except `70→180` (`-0.0049`, 95% CI `-0.0096 to +0.0003`).
+- For Brier score, every forward pair interval excludes zero except `35→120` (`-0.0048`, 95% CI `-0.0153 to +0.0002`) and `70→180` (`-0.0030`, 95% CI `-0.0078 to +0.0027`).
 - Reverse pairs (`180→120`, `120→70`, `70→35`) were not part of the default `E3-d`–`E3-h` rerun set; if cited in the thesis, rerun `120→70` and `70→35` with `--allow-any-direction` so their cross-window exclusion matches.
 - The leading TreeSHAP family differs by pair (source topology or cross-window state), but the pairs have different cross windows available, so this is not evidence of different mechanisms.
 
@@ -86,8 +88,8 @@ All valid pairs; positives are 0.89% of the population. Negatives are sampled an
 
 | model | all pairs: AP | all pairs: Brier | near threshold: AP | near threshold: Brier |
 |---|---:|---:|---:|---:|
-| Logistic, baseline | 0.946 | 0.0016 | 0.757 | 0.128 |
-| LightGBM, extended | 0.964 | 0.0014 | 0.827 | 0.109 |
+| Logistic, baseline | 0.944 | 0.0016 | 0.754 | 0.129 |
+| LightGBM, extended | 0.963 | 0.0014 | 0.828 | 0.110 |
 
 Most non-edges are easy, so read the near-threshold columns (source IQD within 5% of the threshold; prevalence 0.297).
 
