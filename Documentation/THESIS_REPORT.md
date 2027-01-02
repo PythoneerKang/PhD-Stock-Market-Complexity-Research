@@ -268,11 +268,26 @@ Before running item 1 or 2, commit its target, benchmark, metric and success thr
   - Benchmark: HAR (1-, 5- and 22-day past realized volatility) plus VIX.
   - Metric: out-of-sample QLIKE loss, expanding window from 2000; whole-year bootstrap.
   - Success: adding multi-scale graph features to HAR + VIX lowers QLIKE, the 97.5% CI excludes zero, and the loss is lower in at least 60% of test years.
+  - Fixed choices:
+    - Data: market return and VIX from `P2-a.load_market()`. Daily squared market return is the variance measure (no intraday data).
+    - HAR regressors: log of (1-day squared return, 5-day mean, 22-day mean) + 1e-8. The benchmark adds log VIX.
+    - Target: log of (mean squared return over days t+1 to t+20) + 1e-8.
+    - Models: ridge regression on standardised features, penalty fixed at 1.0, no tuning. Graph model = benchmark + the multi-scale features that `P2-f` uses for `macro_plus_graph`.
+    - Forecast variance = exp(prediction). QLIKE = y/ŷ − log(y/ŷ) − 1, with y the realized variance. Same conversion for both models.
+    - Fit: expanding window from 1984, refit once per test year, test years 2000–2025, training labels purged for the 20-day overlap.
+    - Interval: whole-year bootstrap, 1,000 reps, seed 42. The 97.5% CI is the 1.25th to 98.75th percentile of the mean QLIKE difference (benchmark minus graph model).
 - [ ] **2. Test forward edge persistence against EWMA correlation** (new script on the trailing cubes, modelled on E5). Will a top-1% edge still be one after a horizon at least as long as the window?
   - Target: an edge in the top-1% window-180 graph at `t+180`, given the window-120 graphs at `t`.
   - Benchmark: logistic on EWMA pair correlation at `t`, plus current edge status.
   - Metric: Gini gain on near-threshold edges, with AP as secondary; leave-one-year-out with a 360-day buffer and whole-year bootstrap.
   - Success: the multi-scale model beats the benchmark by at least +0.02 Gini with the 97.5% CI excluding zero.
+  - Fixed choices:
+    - Data: trailing correlation cubes in `Data/R02-1_trailing_corr`, windows 35, 70, 120 and 180. "Top-1% edge" = pair in the top 1% of valid pairs for that window and day.
+    - Candidates: pairs in the top 5% of the window-120 trailing correlation on day `t`. Every fifth trading day. Training rows capped at 500 per day, seed 42, as in `E2-a`. Days without a label (last 180 days of the sample) are dropped.
+    - Label: the pair is in the top-1% window-180 graph at `t+180`.
+    - Benchmark: logistic regression (max_iter 150, as in `E1-b`) on EWMA pair correlation, its within-day rank, and whether the pair is a top-1% window-180 edge at `t`. EWMA half-life chosen from {30, 60, 120} days by log-loss in leave-one-year-out on 1984–1999 only, then fixed.
+    - Multi-scale model: LightGBM with the `E3-e` defaults (250 trees, learning rate 0.05, 31 leaves, min child 50, subsample 0.8, colsample 0.8, lambda 5), no tuning. Features: pair correlation, within-day rank and top-1% flag at each of the four windows, plus the benchmark features.
+    - Evaluation: leave-one-year-out over 1984–2025 with a 360-trading-day buffer, which covers the 180-day label horizon. Gini = 2·AUC − 1. Whole-year bootstrap, 1,000 reps, seed 42, 97.5% CI.
 - [ ] **3. Optional: validate `macro_only` on a non-US equity index and ablate credit vs. Treasury spreads.** The 60-day `macro_only` overlay Sharpe gain (`p = 0.046`) vanishes at 20 bps (`P3-g`). This is a side finding, not a multi-scale one.
 
 Items 1 and 2 are two tests, so each is judged at the 2.5% level; count them with the other tests in Section 4. If neither passes, stop: the thesis claim is structural (scales share predictable structure, Section 3), not a financial use. Do not add new targets, benchmarks or features to rescue a result.
